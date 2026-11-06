@@ -1,8 +1,7 @@
 name: edemand
 services:
-  # The API gateway. The only thing published : http://localhost:3000
+  # The API gateway. The only thing published to your laptop: http://localhost:3000
   gateway:
-    #Koobkib add
     image: nginx:1.27-alpine
     ports:
       - "3000:80"
@@ -11,6 +10,8 @@ services:
     depends_on:
       edemand:
         condition: service_healthy
+      notification-svc:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1/gateway/health"]
       interval: 10s
@@ -18,7 +19,7 @@ services:
       start_period: 5s
       retries: 3
 
-  # =============================================================
+  # The monolith. No `ports:` any more: it is reachable only through the gateway.
   edemand:
     build:
       context: .
@@ -30,6 +31,19 @@ services:
       interval: 10s
       timeout: 3s
       start_period: 10s
+      retries: 3
+
+  # Extracted service. Reachable only through the gateway at /notification-svc/.
+  notification-svc:
+    build:
+      context: ./services/notification-svc
+    expose:
+      - "4001"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4001/health"]
+      interval: 10s
+      timeout: 3s
+      start_period: 5s
       retries: 3
 
   # docker compose run --rm test
