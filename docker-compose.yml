@@ -27,6 +27,8 @@ services:
       target: runtime
     expose:
       - "3000"
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/api/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
       interval: 10s
@@ -42,6 +44,8 @@ services:
       - "4001"
     environment:
       DATABASE_URL: postgres://notification:${NOTIFICATION_DB_PASSWORD:?set NOTIFICATION_DB_PASSWORD in .env}@notification-db:5432/notifications
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      SEED_TEST_NOTIFICATIONS: "true"
     depends_on:
       notification-db:
         condition: service_healthy

@@ -4,5 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": { "start": "node index.js" },
-  "dependencies": { "express": "4.21.2","pg":"18.13.1"} 
+  "dependencies": {
+    "express": "4.21.2",
+    "jsonwebtoken": "9.0.2",
+    "pg": "8.13.1"
+  }
 }

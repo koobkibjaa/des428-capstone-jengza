@@ -1,8 +1,20 @@
 import express from "express";
 import pg from "pg";
+import jwt from "jsonwebtoken";
+import { randomUUID } from "node:crypto";
 
 const app = express();
 const PORT = process.env.PORT || 4001;
+
+//=================================
+//monolith sign here บ่
+// TEMPORARY: area B replaces this with Keycloak.
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) {
+  console.error("JWT_SECRET is not set");
+  process.exit(1);
+}
+
 //=================================
 // Database connection
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -29,9 +41,79 @@ async function createTables() {
   `);
 }
 //==============================
+//Ids match monolith
+// TEMPORARY test data, only when SEED_TEST_NOTIFICATIONS=true and the table is empty.
+// Remove this when area C delivers real notifications through RabbitMQ.
 
+async function seedTestData() {
+  if (process.env.SEED_TEST_NOTIFICATIONS !== "true") return;
+  const { rows } = await pool.query("SELECT count(*)::int AS count FROM notifications");
+  if (rows[0].count > 0) return;
+  await pool.query(`
+    INSERT INTO notifications (recipient_role, recipient_id, type, title, body) VALUES
+      ('customer', 1, 'test', 'Hello Nong',    'Test notification from notification-svc'),
+      ('customer', 2, 'test', 'Hello Somchai', 'Test notification from notification-svc'),
+      ('provider', 1, 'test', 'Hello Sparkle', 'Test notification from notification-svc')
+  `);
+  console.log("Inserted 3 test notifications");
+}
+
+//==============================
+//Request id, keep the one gateway sent, one id follows the request through all services, for tracing.
+app.use((req, res, next) => {
+  req.requestId = req.get("x-request-id") || randomUUID();
+  res.set("X-Request-Id", req.requestId);
+  next();
+});
+// Same error shape as the monolith: { error, requestId }
+function sendError(req, res, status, message) {
+  res.status(status).json({ error: message, requestId: req.requestId });
+}
+
+//=============================
+//Auth, read same login token
+function readToken(req) {
+  const header = req.get("authorization");
+  if (header && header.startsWith("Bearer ")) {
+    const token = header.slice("Bearer ".length).trim();
+    if (token) return token;
+  }
+  const raw = req.get("cookie");
+  if (raw) {
+    const m = raw.match(/(?:^|;\s*)edemand_token=([^;]+)/);
+    if (m) return decodeURIComponent(m[1]);
+  }
+  return null;
+}
+
+function requireAuth(req, res, next) {
+  const token = readToken(req);
+  if (!token) return sendError(req, res, 401, "missing bearer token");
+  try {
+    req.auth = jwt.verify(token, JWT_SECRET); // { sub, role, email }
+    next();
+  } catch (err) {
+    sendError(req, res, 401, `invalid token: ${err.message}`);
+  }
+}
+
+// What the outside world sees of a notification (same fields as the monolith).
+function publicNotification(row) {
+  return {
+    id: row.id,
+    type: row.type,
+    title: row.title,
+    body: row.body,
+    order_id: row.order_id,
+    read_at: row.read_at,
+    created_at: row.created_at,
+  };
+}
+
+
+//=============================
 // Healthy only if database ans too.
-app.get("/health", (req, res) => {
+app.get("/health", async (req, res) => {
     try {
         await pool.query("SELECT 1");
         res.json({ status: "ok", service: "notification-svc",db: "ok" });
@@ -50,8 +132,62 @@ app.get("/", async (req, res) => {
   }
 });
 
+// GET /api/notifications
+app.get("/api/notifications", requireAuth, async (req, res, next) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT * FROM notifications
+       WHERE recipient_role = $1 AND recipient_id = $2
+       ORDER BY id DESC`,
+      [req.auth.role, req.auth.sub]
+    );
+    res.json(rows.map(publicNotification));
+  } catch (err) {
+    next(err);
+  }
+});
+
+//POST /api/notifications/:id/read 
+app.post("/api/notifications/:id/read", requireAuth, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return sendError(req, res, 400, "invalid notification id");
+    }
+
+    const found = await pool.query("SELECT * FROM notifications WHERE id = $1", [id]);
+    if (found.rowCount === 0) {
+      return sendError(req, res, 404, `notification ${id} not found`);
+    }
+
+    // Ownership check: you may only touch your own notification.
+    const n = found.rows[0];
+    if (n.recipient_role !== req.auth.role || n.recipient_id !== req.auth.sub) {
+      return sendError(req, res, 403, "not your notification");
+    }
+
+    // COALESCE keeps the first read time if it was already read.
+    const { rows } = await pool.query(
+      "UPDATE notifications SET read_at = COALESCE(read_at, now()) WHERE id = $1 RETURNING *",
+      [id]
+    );
+    res.json(publicNotification(rows[0]));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Anything that crashed above ends here: log 500
+app.use((err, req, res, next) => {
+  console.error(`[${req.requestId}]`, err);
+  sendError(req, res, 500, "internal server error");
+});
+
+
+//=============================
 //Set up first table
 createTables()
+  .then(seedTestData)
   .then(() => {
     app.listen(PORT, () => console.log(`notification-svc listening on port ${PORT}`));
   })
