@@ -1,7 +1,8 @@
 name: edemand
 services:
-  # The API gateway. The only thing published to your laptop: http://localhost:3000
+  # The API gateway. The only thing published : http://localhost:3000
   gateway:
+    #Koobkib add==================================================
     image: nginx:1.27-alpine
     ports:
       - "3000:80"
@@ -19,7 +20,7 @@ services:
       start_period: 5s
       retries: 3
 
-  # The monolith. No `ports:` any more: it is reachable only through the gateway.
+   # =============================================================
   edemand:
     build:
       context: .
@@ -33,18 +34,41 @@ services:
       start_period: 10s
       retries: 3
 
-  # Extracted service. Reachable only through the gateway at /notification-svc/.
+  #==============================================================
+  # Notification service from koobkib
   notification-svc:
-    build:
-      context: ./services/notification-svc
+    build: ./services/notification-svc
     expose:
       - "4001"
+    environment:
+      DATABASE_URL: postgres://notification:${NOTIFICATION_DB_PASSWORD:?set NOTIFICATION_DB_PASSWORD in .env}@notification-db:5432/notifications
+    depends_on:
+      notification-db:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4001/health"]
       interval: 10s
       timeout: 3s
       start_period: 5s
       retries: 3
+  #=============================================================
+  #notification service database from koobkib
+  notification-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: notifications
+      POSTGRES_USER: notification
+      POSTGRES_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?set NOTIFICATION_DB_PASSWORD in .env}
+    expose:
+      - "5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U notification -d notifications"]
+      interval: 5s
+      timeout: 3s
+      start_period: 10s
+      retries: 5
+      
+
 
   # docker compose run --rm test
   # Boots its own in-memory database (see test-helpers/boot.js), so it does not need `edemand`

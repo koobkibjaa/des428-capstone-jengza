@@ -4,5 +4,5 @@
   "private": true,
   "type": "module",
   "scripts": { "start": "node index.js" },
-  "dependencies": { "express": "4.21.2" }
+  "dependencies": { "express": "4.21.2","pg":"18.13.1"} 
 }
