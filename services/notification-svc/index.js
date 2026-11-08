@@ -44,24 +44,7 @@ async function createTables() {
 }
 
 //==============================
-//Ids match monolith
-// TEMPORARY test data, only when SEED_TEST_NOTIFICATIONS=true and the table is empty.
-// Remove this when area C delivers real notifications through RabbitMQ.
 
-async function seedTestData() {
-  if (process.env.SEED_TEST_NOTIFICATIONS !== "true") return;
-  const { rows } = await pool.query("SELECT count(*)::int AS count FROM notifications");
-  if (rows[0].count > 0) return;
-  await pool.query(`
-    INSERT INTO notifications (recipient_role, recipient_id, type, title, body) VALUES
-      ('customer', 1, 'test', 'Hello Nong',    'Test notification from notification-svc'),
-      ('customer', 2, 'test', 'Hello Somchai', 'Test notification from notification-svc'),
-      ('provider', 1, 'test', 'Hello Sparkle', 'Test notification from notification-svc')
-  `);
-  console.log("Inserted 3 test notifications");
-}
-
-//==============================
 //Request id, keep the one gateway sent, one id follows the request through all services, for tracing.
 app.use((req, res, next) => {
   req.requestId = req.get("x-request-id") || randomUUID();
@@ -221,7 +204,6 @@ app.use((err, req, res, next) => {
 //=============================
 //Set up first table
 createTables()
-  .then(seedTestData)
   .then(() => {
     app.listen(PORT, () => console.log(`notification-svc listening on port ${PORT}`));
   })

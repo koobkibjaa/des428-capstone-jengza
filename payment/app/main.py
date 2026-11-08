@@ -30,7 +30,7 @@ def require_role(request: Request, role: str) -> int:
     auth = get_auth(request)
     if auth["role"] != role:
         raise ApiError(403, f"this route requires role: {role}")
-    return auth["sub"]9
+    return auth["sub"]
 
 log = logging.getLogger("payment-service")
 

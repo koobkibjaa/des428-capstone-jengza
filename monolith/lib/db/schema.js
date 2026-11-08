@@ -10,7 +10,6 @@ PRAGMA foreign_keys = ON;
 
 DROP TABLE IF EXISTS idempotency_keys;
 DROP TABLE IF EXISTS events;
-DROP TABLE IF EXISTS notifications;
 DROP TABLE IF EXISTS reviews;
 DROP TABLE IF EXISTS webhook_events;
 DROP TABLE IF EXISTS provider_wallets;
@@ -234,15 +233,8 @@ CREATE TABLE reviews (
 CREATE INDEX idx_reviews_service ON reviews(service_id);
 
 -- ========== Notifications ==========
-CREATE TABLE notifications (
-  id INTEGER PRIMARY KEY,
-  recipient_role TEXT NOT NULL CHECK (recipient_role IN ('customer','provider','admin')),
-  recipient_id INTEGER NOT NULL,
-  type TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
-  order_id INTEGER, read_at TEXT,
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-);
-CREATE INDEX idx_notifications_recipient ON notifications(recipient_role, recipient_id);
+-- Moved out (Area A): the notifications table lives in notification-svc's own PostgreSQL.
+-- The monolith only hands new notifications over, through the outbox relay.
 
 -- ========== Shared infra ==========
 -- Outbox: domain events written in the SAME tx as the state change; drained by the relay.
