@@ -43,7 +43,7 @@ export const POST = handle(async (req) => {
   if (input.payment_method === "gateway") {
     const order = body.order;
     try {
-      await createPaymentIntent(
+      body.payment_intent = await createPaymentIntent(
         { order_id: order.id, customer_id: order.customer_id, provider_id: order.provider_id, amount_cents: order.total_cents },
         `order-${order.id}`
       );

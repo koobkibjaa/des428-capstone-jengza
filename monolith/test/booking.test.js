@@ -128,7 +128,7 @@ test("booking lifecycle", async (t) => {
     assert.equal(restart.status, 409);
   });
 
-  await t.test("OTP-gated complete: wrong 409, missing 400, correct 200; wallet credited exactly once", async () => {
+  await t.test("OTP-gated complete: wrong 409, missing 400, correct 200; settled exactly once", async () => {
     const wrongOtp = await call(complete.POST, { token: provider.token, params: { id: "8001" }, body: { otp: 111111 } });
     assert.equal(wrongOtp.status, 409);
     assert.match(wrongOtp.body.error, /incorrect OTP/);
@@ -143,14 +143,15 @@ test("booking lifecycle", async (t) => {
     const event = getDb().prepare("SELECT * FROM events WHERE type = 'booking.completed' AND aggregate_id = 8001").get();
     assert.ok(event, "expected a booking.completed outbox event");
 
-    // COD: commission is owed by the provider. total = 64200, commission = round(64200*0.15) = 9630.
-    const owedAfter = getDb().prepare("SELECT commission_owed_cents AS c FROM provider_wallets WHERE provider_id = ?").get(provider.id).c;
-    assert.equal(owedAfter, 9630);
+    // COD: payment-svc records the commission from this event. total = 64200, commission = round(64200*0.15) = 9630.
+    const payload = JSON.parse(event.payload_json);
+    assert.equal(payload.commission_cents, 9630);
+    assert.equal(payload.payment_method, "cod");
 
     const second = await call(complete.POST, { token: provider.token, params: { id: "8001" }, body: { otp: firstOtp } });
     assert.equal(second.status, 409, "a second complete is rejected");
-    const owedStill = getDb().prepare("SELECT commission_owed_cents AS c FROM provider_wallets WHERE provider_id = ?").get(provider.id).c;
-    assert.equal(owedStill, 9630, "wallet unchanged — credited exactly once");
+    const completedEvents = getDb().prepare("SELECT COUNT(*) AS n FROM events WHERE type = 'booking.completed' AND aggregate_id = 8001").get().n;
+    assert.equal(completedEvents, 1, "one booking.completed event — payment-svc settles it exactly once");
   });
 
   await t.test("cancel releases slot_holds; a cancelled slot is bookable again; cancel a completed booking -> 409", async () => {

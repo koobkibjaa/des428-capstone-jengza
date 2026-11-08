@@ -1,7 +1,7 @@
 // Identity business logic: registration, login, and the /me projection for each role. Password
 // hashing (bcryptjs, synchronous) and JWT issuance live here, at the service layer, not in routes.
-// A provider register is one transaction that also creates the provider_profiles + provider_wallets
-// rows, so a provider can never exist without its profile/wallet.
+// A provider register is one transaction that also creates the provider_profiles
+// row, so a provider can never exist without its profile (the wallet lives in payment-svc).
 import bcrypt from "bcryptjs";
 import { config } from "../../config.js";
 import { getDb } from "../../db/index.js";
@@ -43,7 +43,6 @@ export function registerProvider({ email, password, name, phone, company_name })
   const create = getDb().transaction(() => {
     const id = repository.insertProvider({ email, passwordHash, name, phone });
     repository.insertProviderProfile(id, company_name);
-    repository.insertProviderWallet(id);
     return id;
   });
   const id = create();

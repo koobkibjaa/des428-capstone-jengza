@@ -5,14 +5,13 @@
 // Every transition writes an events row in the SAME transaction as the state change (the outbox).
 // Place-booking is one .immediate() transaction (order + items + slot_holds + optional payment
 // intent + outbox); completion is OTP-gated with an exactly-once wallet credit.
-import { randomUUID } from "node:crypto";
+
 import { getDb } from "../../db/index.js";
 import { withIdempotency } from "../../db/idempotency.js";
 import { insertEvent } from "../../db/events.js";
 import * as repository from "./repository.js";
 import * as catalogRepository from "../catalog/repository.js";
 import * as providersRepository from "../providers/repository.js";
-import * as paymentsRepository from "../payments/repository.js";
 import { slotRange, timeToMinutes, minutesToTime, weekdayOf, todayDate } from "./slots.js";
 import { NotFoundError, ForbiddenError, ConflictError, BadRequestError } from "../../errors.js";
 
@@ -47,16 +46,6 @@ export function toPublicOrder(row) {
   };
 }
 
-function publicIntent(row) {
-  if (!row) return undefined;
-  return {
-    id: row.id,
-    order_id: row.order_id,
-    amount_cents: row.amount_cents,
-    gateway_ref: row.gateway_ref,
-    status: row.status,
-  };
-}
 
 function assertParticipant(order, auth) {
   const isCustomer = auth.role === "customer" && order.customer_id === auth.sub;
@@ -170,16 +159,8 @@ export function placeBooking(customerId, input, idempotencyKey) {
       repository.insertSlotHold(input.provider_id, input.service_date, slot, orderId);
     }
 
-    // 8. gateway bookings get a payment intent inside the same tx.
-    let intent;
-    if (input.payment_method === "gateway") {
-      const intentId = paymentsRepository.insertPaymentIntent({
-        orderId,
-        amountCents: total,
-        gatewayRef: `SIM-PI-${randomUUID()}`,
-      });
-      intent = paymentsRepository.findIntentById(intentId);
-    }
+    // 8. the payment intent of a gateway booking is opened in payment-svc by the route
+    //(app/api/bookings/route.js), not here: money lives in payment-svc since Area A.
 
     // 9. outbox event, same tx.
     insertEvent("booking.status_changed", "order", orderId, {
@@ -194,7 +175,7 @@ export function placeBooking(customerId, input, idempotencyKey) {
     const order = repository.findOrderById(orderId);
     return {
       statusCode: 201,
-      body: { order: toPublicOrder(order), otp, payment_intent: publicIntent(intent) },
+      body: { order: toPublicOrder(order), otp,},
     };
   }, customerId);
 
@@ -260,20 +241,9 @@ export function completeBooking(orderId, providerId, otp) {
       throw new ConflictError(`cannot complete booking from status '${fresh.status}'`);
     }
 
-    if (order.payment_method === "gateway") {
-      paymentsRepository.creditBalance(providerId, earnings);
-      paymentsRepository.insertTransaction({
-        orderId, customerId: order.customer_id, providerId,
-        kind: "payout_credit", amountCents: earnings, method: "gateway",
-      });
-    } else {
-      paymentsRepository.addCommissionOwed(providerId, commission);
-      paymentsRepository.insertTransaction({
-        orderId, customerId: order.customer_id, providerId,
-        kind: "commission_owed", amountCents: commission, method: "cod",
-      });
-    }
-
+    // The wallet credit (gateway) or commission owed (cash) is done by payment-svc when the relay
+    // delivers the booking.completed event below.
+    
     insertEvent("booking.completed", "order", orderId, {
       order_id: orderId, total_cents: order.total_cents, commission_cents: commission,
       provider_earnings_cents: earnings, customer_id: order.customer_id, provider_id: providerId,
@@ -302,11 +272,8 @@ export function cancelBooking(orderId, customerId) {
 
     let refunded = false;
     if (order.payment_status === "paid") {
-      repository.markRefunded(orderId);
-      paymentsRepository.insertTransaction({
-        orderId, customerId, providerId: order.provider_id,
-        kind: "refund", amountCents: order.total_cents, method: "gateway", status: "refunded",
-      });
+      repository.markRefunded(orderId); 
+      // the refund itself is recorded by payment-svc (booking.cancelled)
       refunded = true;
     }
 
@@ -379,12 +346,10 @@ export function getBooking(orderId, auth) {
   const order = repository.findOrderById(orderId);
   if (!order) throw new NotFoundError(`booking ${orderId} not found`);
   assertParticipant(order, auth);
-  const intent = paymentsRepository.findIntentByOrderId(orderId);
   const out = {
     ...toPublicOrder(order),
     items: repository.listOrderItems(orderId),
     slot_times: repository.heldSlotTimes(order.provider_id, order.service_date).filter((s) => s), // advisory
-    payment_intent: publicIntent(intent),
   };
   // OTP is the proof-of-presence code the customer reads to the provider — customer-only.
   if (auth.role === "customer") out.otp = order.otp;

@@ -58,7 +58,7 @@ export function seed(db) {
     insertAddress.run(nong, "Work", "Silom Complex, Silom Rd", "Bang Rak", "Bangkok", 13.7278, 100.5341, 0);
     insertAddress.run(somchai, "Home", "88 Sathorn Rd", "Sathon", "Bangkok", 13.7192, 100.5296, 1);
 
-    // ---- Providers + profiles + wallets + weekly timings ----
+    // ---- Providers + profiles + weekly timings (wallets live in payment-svc) ----
     const insertProvider = db.prepare(
       "INSERT INTO providers (email, password_hash, name, phone) VALUES (?, ?, ?, ?)"
     );
@@ -67,9 +67,7 @@ export function seed(db) {
          (provider_id, company_name, about, is_approved, commission_pct, service_radius_km, is_accepting_custom_jobs)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
     );
-    const insertWallet = db.prepare(
-      "INSERT INTO provider_wallets (provider_id, balance_cents, commission_owed_cents) VALUES (?, 0, 0)"
-    );
+
     const insertTiming = db.prepare(
       "INSERT INTO provider_timings (provider_id, weekday, opening_time, closing_time, is_open) VALUES (?, ?, ?, ?, ?)"
     );
@@ -77,7 +75,6 @@ export function seed(db) {
     function makeProvider({ email, name, company, about, approved, commission, radius }) {
       const id = insertProvider.run(email, hash(SEED_PASSWORD), name, null).lastInsertRowid;
       insertProfile.run(id, company, about, approved ? 1 : 0, commission, radius, 1);
-      insertWallet.run(id);
       // Weekday 0 = Sunday (closed), 1..6 = Mon..Sat (open 09:00–18:00).
       for (let wd = 0; wd <= 6; wd++) {
         insertTiming.run(id, wd, "09:00", "18:00", wd === 0 ? 0 : 1);

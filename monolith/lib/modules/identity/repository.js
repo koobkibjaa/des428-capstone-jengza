@@ -31,11 +31,7 @@ export function insertProviderProfile(providerId, companyName) {
     .prepare("INSERT INTO provider_profiles (provider_id, company_name) VALUES (?, ?)")
     .run(providerId, companyName ?? null);
 }
-export function insertProviderWallet(providerId) {
-  getDb()
-    .prepare("INSERT INTO provider_wallets (provider_id, balance_cents, commission_owed_cents) VALUES (?, 0, 0)")
-    .run(providerId);
-}
+
 
 // ---- admins ----
 export function findAdminByEmail(email) {
