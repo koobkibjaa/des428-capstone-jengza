@@ -155,6 +155,17 @@ export function rescheduleAtomic(orderId, serviceDate, startingTime, endingTime,
 export function markPaid(orderId) {
   return getDb().prepare("UPDATE orders SET payment_status = 'paid' WHERE id = ?").run(orderId).changes;
 }
+
+//============================
+// Only a pending order flips, so a repeated "payment.succeeded" from payment-svc changes nothing.
+export function markPaidIfPending(orderId) {
+  return getDb()
+    .prepare("UPDATE orders SET payment_status = 'paid' WHERE id = ? AND payment_status = 'pending'")
+    .run(orderId).changes;
+}
+//===========================
+
+
 export function markRefunded(orderId) {
   return getDb().prepare("UPDATE orders SET payment_status = 'refunded' WHERE id = ?").run(orderId).changes;
 }

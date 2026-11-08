@@ -19,3 +19,6 @@ DEAD_LETTER_EXCHANGE = "payment-service.dlx"
 JWT_SECRET = os.environ["JWT_SECRET"]
 WEBHOOK_SECRET = os.environ["WEBHOOK_SECRET"]
 DEAD_LETTER_QUEUE = "payment-service.events.dead"
+#==============================
+# Where payment-service delivers its outbox events (payment.succeeded) for now. Area C: RabbitMQ.
+MONOLITH_URL = os.environ.get("MONOLITH_URL", "http://monolith:3000")

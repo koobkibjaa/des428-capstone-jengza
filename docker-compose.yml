@@ -67,6 +67,7 @@ services:
       DATABASE_URL: postgresql://app:${PAY_DB_PASSWORD:?set PAY_DB_PASSWORD in .env}@payment-db:5432/payments
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:?set WEBHOOK_SECRET in .env}
+      MONOLITH_URL: http://monolith:3000
     depends_on:
       payment-db:
         condition: service_healthy

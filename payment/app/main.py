@@ -19,7 +19,7 @@ from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from . import config, db, faults
+from . import config, db, faults, publisher
 from .errors import ApiError
 
 from .auth import get_auth
@@ -38,7 +38,7 @@ log = logging.getLogger("payment-service")
 @asynccontextmanager
 async def lifespan(app):
     db.init()
-    
+    publisher.start()  # delivers outbox events (payment.succeeded) to the monolith
     yield
 
 

@@ -346,6 +346,26 @@ export function rescheduleBooking(orderId, auth, { service_date, starting_time }
   return run.immediate();
 }
 
+//============================
+// ---------- events from payment-svc ----------
+// payment-svc tells the monolith a booking was paid. Marking it paid and writing the outbox event
+// (which the relay turns into the provider's "Payment received" notification) share one
+// transaction. A repeated delivery finds the order already paid and does nothing.
+export function recordPaymentSucceeded(payload) {
+  const run = getDb().transaction(() => {
+    const changed = repository.markPaidIfPending(payload.order_id);
+    if (changed === 0) return { applied: false };
+    insertEvent("payment.succeeded", "order", payload.order_id, {
+      order_id: payload.order_id,
+      provider_id: payload.provider_id,
+      amount_cents: payload.amount_cents,
+    });
+    return { applied: true };
+  });
+  return run.immediate();
+}
+//=========================================
+
 // ---------- reads ----------
 export function getBooking(orderId, auth) {
   const order = repository.findOrderById(orderId);
