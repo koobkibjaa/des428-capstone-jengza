@@ -34,7 +34,7 @@ export function toResponse(err, requestId) {
     body.details = err.details;
   }
 
-  if (statusCode >= 500) {
+  if (statusCode >= 500 && !(err instanceof AppError)) {
     logger.error({ requestId, statusCode, err: err.stack || String(err) }, "unhandled error");
     body.error = "internal server error";
     delete body.details;

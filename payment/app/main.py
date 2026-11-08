@@ -90,6 +90,61 @@ def _text(body, name):
 def health():
     return {"status": "ok"}
 
+#===================================
+# ---------- internal (inside Docker only; the gateway never routes /internal/* or /faults) ----------
+
+@app.exception_handler(faults.LostReply)
+async def lost_reply(request: Request, err: faults.LostReply):
+    # Fault switch "lost_reply": the write committed, but the caller gets no proper answer.
+    return JSONResponse({"error": "reply lost (fault)", "requestId": request.state.request_id}, status_code=500)
+
+
+@app.post("/internal/payment-intents")
+async def create_payment_intent(request: Request):
+    # Called by the monolith while it places a gateway booking. Idempotency-Key is required: a
+    # retried call with the same key gets the first answer back instead of a second intent.
+    key = request.headers.get("idempotency-key")
+    if not key:
+        raise ApiError(400, "Idempotency-Key header is required")
+    body = await _body(request)
+    order_id = _positive_int(body.get("order_id"), "order_id")
+    customer_id = _positive_int(body.get("customer_id"), "customer_id")
+    provider_id = _positive_int(body.get("provider_id"), "provider_id")
+    amount_cents = _positive_int(body.get("amount_cents"), "amount_cents")
+
+    await faults.before_write()  # Area D: "slow" and "outage" act here
+    status, intent, replayed = await run_in_threadpool(
+        db.create_intent, key, order_id, customer_id, provider_id, amount_cents
+    )
+    faults.after_write()  # Area D: "lost_reply" acts here, after the commit
+    return JSONResponse({**intent, "replayed": replayed}, status_code=status)
+
+
+@app.get("/internal/payment-intents/{order_id}")
+def get_payment_intent(order_id: int):
+    intent = db.find_intent_by_order(order_id)
+    if intent is None:
+        raise ApiError(404, f"no payment intent for order {order_id}")
+    return db.public_intent(intent)
+
+
+@app.get("/faults")
+def faults_status():
+    return faults.snapshot()
+
+
+@app.post("/faults")
+async def faults_set(request: Request):
+    return faults.configure(await _body(request))
+
+
+@app.post("/faults/reset")
+def faults_reset():
+    return faults.reset()
+
+#===============================
+
+
 
 # ---------- public ----------
 

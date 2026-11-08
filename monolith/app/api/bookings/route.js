@@ -8,6 +8,10 @@ import { getAuth } from "#lib/http/auth.js";
 import { parse, readJson } from "#lib/http/validate.js";
 import { parsePagination, paginationHeaders } from "#lib/http/pagination.js";
 import * as booking from "#lib/modules/booking/service.js";
+import { createPaymentIntent } from "#lib/modules/payments/client.js";
+import { AppError } from "#lib/errors.js";
+import { logger } from "#lib/logger.js";
+
 
 const placeSchema = z.object({
   provider_id: z.coerce.number().int().positive(),
@@ -32,6 +36,30 @@ export const POST = handle(async (req) => {
   const auth = getAuth(req, "customer");
   const input = parse(placeSchema, await readJson(req));
   const { statusCode, body } = booking.placeBooking(auth.sub, input, idempotencyKeyOf(req));
+
+  
+  // A gateway booking needs a payment intent in payment-svc. The key "order-<id>" is the same on
+  // every try and on a replayed request, so payment-svc opens exactly one intent per booking.
+  if (input.payment_method === "gateway") {
+    const order = body.order;
+    try {
+      await createPaymentIntent(
+        { order_id: order.id, customer_id: order.customer_id, provider_id: order.provider_id, amount_cents: order.total_cents },
+        `order-${order.id}`
+      );
+    } catch (err) {
+      // Compensation: a booking that can never be paid is cancelled, which frees its time slot.
+      logger.warn({ orderId: order.id, err: err.message }, "payment-svc failed, cancelling the booking");
+      try {
+        booking.cancelBooking(order.id, auth.sub);
+      } catch {
+        // already cancelled (a replayed request): nothing left to undo
+      }
+      throw new AppError(503, "payment service unavailable; the booking was cancelled, please try again");
+    }
+  }
+
+
   return json(body, { status: statusCode, headers: { Location: `/api/bookings/${body.order.id}` } });
 });
 

@@ -1,0 +1,48 @@
+// How the monolith asks payment-svc (its own service since Area A) to open a payment intent.
+// Inside the Docker network only: the gateway never routes /internal/* from outside.
+const PAYMENT_SVC_URL = process.env.PAYMENT_SVC_URL || "http://payment:8000";
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function postIntent(intent, idempotencyKey) {
+  const res = await fetch(`${PAYMENT_SVC_URL}/internal/payment-intents`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify(intent),
+    signal: AbortSignal.timeout(2000), // give up on one try after 2 seconds
+  });
+  const body = await res.json().catch(() => ({}));
+  if (res.ok) return body;
+  const err = new Error(body.error || `payment-svc answered ${res.status}`);
+  err.retryable = res.status >= 500; // 5xx may be temporary; 4xx means the request itself is wrong
+  throw err;
+}
+
+// Up to 3 tries. Between tries wait 200 ms, then 400 ms, each plus a random extra (jitter) so many
+// callers do not retry at the same instant. Every try sends the SAME Idempotency-Key, so a try whose
+// reply was lost on the way back is not saved twice by payment-svc.
+async function createIntentWithRetry(intent, idempotencyKey) {
+  let lastError;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      return await postIntent(intent, idempotencyKey);
+    } catch (err) {
+      lastError = err;
+      if (err.retryable === false || attempt === 3) break;
+      const backoff = 200 * 2 ** (attempt - 1);
+      await sleep(backoff + Math.random() * backoff);
+    }
+  }
+  throw lastError;
+}
+
+let impl = createIntentWithRetry;
+
+// Tests swap in a fake so they run without payment-svc.
+export function setPaymentClient(fn) {
+  impl = fn ?? createIntentWithRetry;
+}
+
+export function createPaymentIntent(intent, idempotencyKey) {
+  return impl(intent, idempotencyKey);
+}

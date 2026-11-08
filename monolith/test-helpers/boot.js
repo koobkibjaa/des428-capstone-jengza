@@ -11,6 +11,12 @@ process.env.DB_PATH = ":memory:";
 const { bootstrapDb } = await import("../lib/db/bootstrap.js");
 const { getDb, closeDb } = await import("../lib/db/index.js");
 
+//=============================
+// No payment-svc during tests: a fake opens the intent. A test can swap in its own fake.
+const { setPaymentClient } = await import("../lib/modules/payments/client.js");
+setPaymentClient(async (intent) => ({ id: 1, ...intent, status: "requires_payment" }));
+//=============================
+
 export function freshBoot() {
   return bootstrapDb();
 }
