@@ -24,6 +24,14 @@ from .errors import ApiError
 
 from .auth import get_auth
 
+
+def require_role(request: Request, role: str) -> int:
+    # Same rule as the monolith's getAuth(req, role): right role, else 403. Returns the user id.
+    auth = get_auth(request)
+    if auth["role"] != role:
+        raise ApiError(403, f"this route requires role: {role}")
+    return auth["sub"]
+
 log = logging.getLogger("payment-service")
 
 
@@ -103,7 +111,7 @@ async def webhook(request: Request):
 async def simulate(request: Request):
     # The mock gateway's "Pay now": mints a gateway event id and drives the same idempotent webhook
     # path, so a double click credits once.
-    customer_id = get_auth(request)
+    customer_id = require_role(request, "customer")
     order_id = _positive_int((await _body(request)).get("order_id"), "order_id")
     intent = await run_in_threadpool(db.find_intent_by_order, order_id)
     if intent is None:
@@ -120,12 +128,11 @@ async def simulate(request: Request):
 
 @app.get("/api/provider/wallet")
 def provider_wallet(request: Request):
-    
-    return db.wallet(get_auth(request))
+    return db.wallet(require_role(request, "provider"))
 
 
 @app.get("/api/customer/transactions")
 def customer_transactions(request: Request):
-    return db.customer_transactions(get_auth(request))
+    return db.customer_transactions(require_role(request, "customer"))
 
 

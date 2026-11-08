@@ -14,4 +14,8 @@ INTERNAL_ROLE = "internal-caller"
 EXCHANGE = "edemand.events"
 QUEUE = "payment-service.events"
 DEAD_LETTER_EXCHANGE = "payment-service.dlx"
+
+# Shared with the monolith through .env (Area B replaces JWT_SECRET with Keycloak).
+JWT_SECRET = os.environ["JWT_SECRET"]
+WEBHOOK_SECRET = os.environ["WEBHOOK_SECRET"]
 DEAD_LETTER_QUEUE = "payment-service.events.dead"
