@@ -38,8 +38,11 @@ async function createTables() {
     );
     CREATE INDEX IF NOT EXISTS idx_notifications_recipient
       ON notifications (recipient_role, recipient_id);
+          -- One row per Idempotency-Key, so a retried delivery from the monolith is saved once.
+    ALTER TABLE notifications ADD COLUMN IF NOT EXISTS source_key TEXT UNIQUE;
   `);
 }
+
 //==============================
 //Ids match monolith
 // TEMPORARY test data, only when SEED_TEST_NOTIFICATIONS=true and the table is empty.
@@ -172,6 +175,37 @@ app.post("/api/notifications/:id/read", requireAuth, async (req, res, next) => {
       [id]
     );
     res.json(publicNotification(rows[0]));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /internal/notifications : the monolith hands over a new notification.
+// Internal only: the gateway never routes /internal/*, so it is reachable just inside Docker.
+// Idempotency-Key is required; the same key twice saves one row (the retry is answered 200).
+app.post("/internal/notifications", express.json(), async (req, res, next) => {
+  try {
+    const key = req.get("idempotency-key");
+    if (!key) return sendError(req, res, 400, "Idempotency-Key header is required");
+
+    const { recipient_role, recipient_id, type, title, body, order_id } = req.body || {};
+    if (!["customer", "provider", "admin"].includes(recipient_role)) {
+      return sendError(req, res, 400, "invalid recipient_role");
+    }
+    if (!Number.isInteger(recipient_id) || recipient_id <= 0) {
+      return sendError(req, res, 400, "invalid recipient_id");
+    }
+    if (!type || !title || !body) return sendError(req, res, 400, "type, title and body are required");
+
+    const { rows } = await pool.query(
+      `INSERT INTO notifications (recipient_role, recipient_id, type, title, body, order_id, source_key)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (source_key) DO NOTHING
+       RETURNING *`,
+      [recipient_role, recipient_id, type, title, body, order_id ?? null, key]
+    );
+    if (rows.length === 0) return res.status(200).json({ duplicate: true }); // already saved
+    res.status(201).json(publicNotification(rows[0]));
   } catch (err) {
     next(err);
   }

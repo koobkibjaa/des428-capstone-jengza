@@ -4,6 +4,7 @@ import { freshBoot, getDb } from "../test-helpers/boot.js";
 import { call } from "../test-helpers/call.js";
 import { loginSeededCustomer, loginSeededProvider, futureWeekday } from "../test-helpers/auth.js";
 import { runRelayOnce } from "../lib/modules/notifications/relay.js";
+import { setSender } from "../lib/modules/notifications/client.js";
 
 import * as bookings from "../app/api/bookings/route.js";
 import * as confirm from "../app/api/bookings/[id]/confirm/route.js";
@@ -12,6 +13,20 @@ import * as complete from "../app/api/bookings/[id]/complete/route.js";
 import * as review from "../app/api/bookings/[id]/review/route.js";
 
 freshBoot();
+
+// Stand-in for notification-svc: records what the relay hands over, keyed like the real service
+// (one row per Idempotency-Key), and can be told to fail.
+const delivered = new Map();
+let failNext = 0;
+setSender(async (notification, key) => {
+  if (failNext > 0) {
+    failNext -= 1;
+    throw new Error("notification-svc unreachable");
+  }
+  if (!delivered.has(key)) delivered.set(key, notification);
+});
+const sentTo = (type, recipientId) =>
+  [...delivered.values()].filter((n) => n.type === type && n.recipient_id === recipientId).length;
 
 const SERVICE_ID = 2; // Sofa Shampoo, Sparkle
 
@@ -54,9 +69,14 @@ test("reviews + outbox eventual consistency", async (t) => {
     assert.equal(svc.rating_count, 0, "aggregate is STILL stale — recompute happens in the relay, not inline");
     assert.equal(svc.rating_avg, 0);
   });
-
+  await t.test("notification-svc down: the relay keeps the events and delivers nothing", async () => {
+    failNext = 1;
+    await runRelayOnce();
+    const pending = getDb().prepare("SELECT COUNT(*) AS n FROM events WHERE processed_at IS NULL").get().n;
+    assert.ok(pending > 0, "the undelivered event went back to unprocessed, not lost");
+  });
   await t.test("running the relay recomputes the aggregate and notifies the provider", async () => {
-    const processed = runRelayOnce();
+    const processed = await runRelayOnce();
     assert.ok(processed > 0, "relay drained events");
 
     const svc = getDb().prepare("SELECT rating_avg, rating_count FROM services WHERE id = ?").get(SERVICE_ID);
@@ -66,8 +86,7 @@ test("reviews + outbox eventual consistency", async (t) => {
     const prof = getDb().prepare("SELECT rating_avg, rating_count FROM provider_profiles WHERE provider_id = ?").get(provider.id);
     assert.equal(prof.rating_count, 1, "provider aggregate recomputed too");
 
-    const note = getDb().prepare("SELECT COUNT(*) AS n FROM notifications WHERE type = 'new_review' AND recipient_id = ?").get(provider.id).n;
-    assert.equal(note, 1, "provider got a new_review notification");
+    assert.equal(sentTo("new_review", provider.id), 1, "provider got a new_review notification");
   });
 
   await t.test("a duplicate review -> 409", async () => {
@@ -77,11 +96,10 @@ test("reviews + outbox eventual consistency", async (t) => {
 
   await t.test("the relay is idempotent: a second pass does not double-apply", async () => {
     const before = getDb().prepare("SELECT rating_avg, rating_count FROM services WHERE id = ?").get(SERVICE_ID);
-    const processed = runRelayOnce();
+    const processed = await runRelayOnce();
     assert.equal(processed, 0, "no unprocessed events remain");
     const after = getDb().prepare("SELECT rating_avg, rating_count FROM services WHERE id = ?").get(SERVICE_ID);
     assert.deepEqual(after, before, "aggregate unchanged on a second relay pass");
-    const notes = getDb().prepare("SELECT COUNT(*) AS n FROM notifications WHERE type = 'new_review' AND recipient_id = ?").get(provider.id).n;
-    assert.equal(notes, 1, "no duplicate notification");
+    assert.equal(sentTo("new_review", provider.id), 1, "no duplicate notification");
   });
 });

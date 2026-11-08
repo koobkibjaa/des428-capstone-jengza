@@ -5,7 +5,7 @@ import { getDb } from "../../db/index.js";
 import * as repository from "./repository.js";
 import * as identityRepository from "../identity/repository.js";
 import * as catalogRepository from "../catalog/repository.js";
-import * as notificationsRepository from "../notifications/repository.js";
+import { insertEvent } from "../../db/events.js";
 import { NotFoundError, ConflictError } from "../../errors.js";
 
 function publicProfile(provider, profile, { includeCommission = false } = {}) {
@@ -93,14 +93,8 @@ export function approveProvider(providerId) {
 
   const run = getDb().transaction(() => {
     repository.approve(providerId);
-    notificationsRepository.insert({
-      recipientRole: "provider",
-      recipientId: providerId,
-      type: "provider_approved",
-      title: "You're approved",
-      body: "Your provider account has been approved. Your services are now visible to customers.",
-      orderId: null,
-    });
+    // Same transaction as the approval; the relay hands the notification to notification-svc.
+    insertEvent("provider.approved", "provider", providerId, { provider_id: providerId });
   });
   run();
   return getOwnProfile(providerId);

@@ -2,6 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { freshBoot, getDb } from "../test-helpers/boot.js";
 import { call } from "../test-helpers/call.js";
+
+import { runRelayOnce } from "../lib/modules/notifications/relay.js";
+import { setSender } from "../lib/modules/notifications/client.js";
+
 import { registerCustomer, loginAdmin } from "../test-helpers/auth.js";
 
 import * as approve from "../app/api/admin/providers/[id]/approve/route.js";
@@ -9,6 +13,11 @@ import * as commission from "../app/api/admin/providers/[id]/commission/route.js
 import * as adminBookings from "../app/api/admin/bookings/route.js";
 
 freshBoot();
+
+const delivered = [];
+setSender(async (notification) => {
+  delivered.push(notification);
+});
 
 test("admin", async (t) => {
   const admin = await loginAdmin();
@@ -33,8 +42,9 @@ test("admin", async (t) => {
 
     const after = getDb().prepare("SELECT is_approved FROM provider_profiles WHERE provider_id = ?").get(glowId);
     assert.equal(after.is_approved, 1);
-    const note = getDb().prepare("SELECT COUNT(*) AS n FROM notifications WHERE recipient_role = 'provider' AND recipient_id = ? AND type = 'provider_approved'").get(glowId).n;
-    assert.equal(note, 1);
+    await runRelayOnce();
+    const note = delivered.filter((n) => n.recipient_role === "provider" && n.recipient_id === glowId && n.type === "provider_approved");
+    assert.equal(note.length, 1, "approval reaches notification-svc through the outbox");
   });
 
   await t.test("admin sets a provider's commission", async () => {

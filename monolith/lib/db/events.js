@@ -29,3 +29,9 @@ export function claim(eventId) {
     )
     .run(eventId).changes;
 }
+
+// Undo a claim when the event could not be delivered (e.g. notification-svc was down), so the
+// next relay pass tries it again instead of losing it.
+export function releaseClaim(eventId) {
+  return getDb().prepare("UPDATE events SET processed_at = NULL WHERE id = ?").run(eventId).changes;
+}

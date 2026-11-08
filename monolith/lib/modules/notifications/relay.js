@@ -5,20 +5,24 @@
 //
 // THE rating aggregate is recomputed HERE, driven by the review.created event, never inline in the
 // review handler. That is the deliberate eventual-consistency contrast the course teaches.
-import { listUnprocessed, claim } from "../../db/events.js";
+   import { listUnprocessed, claim, releaseClaim } from "../../db/events.js";
 import { logger } from "../../logger.js";
-import * as notificationsRepository from "./repository.js";
+import { sendNotification } from "./client.js";
 import * as catalogRepository from "../catalog/repository.js";
 import * as providersRepository from "../providers/repository.js";
 
 const RELAY = Symbol.for("edemand.relay.interval");
 
-function notify(recipientRole, recipientId, type, title, body, orderId = null) {
-  notificationsRepository.insert({ recipientRole, recipientId, type, title, body, orderId });
-}
-
+// dispatch() does the monolith's own work for an event (the rating recompute) and returns the
+// notifications to hand to notification-svc. It no longer writes any notifications table itself.
 function dispatch(event) {
   const payload = JSON.parse(event.payload_json);
+  const outgoing = [];
+  const notify = (recipientRole, recipientId, type, title, body, orderId = null) => {
+    outgoing.push({
+      recipient_role: recipientRole, recipient_id: recipientId, type, title, body, order_id: orderId,
+    });
+  };
   switch (event.type) {
     case "review.created": {
       // Eventual consistency: recompute the service AND provider aggregates from the reviews table.
@@ -67,6 +71,15 @@ function dispatch(event) {
       }
       break;
     }
+    case "provider.approved": {
+      notify(
+        "provider", payload.provider_id, "provider_approved", "You're approved",
+        "Your provider account has been approved. Your services are now visible to customers.",
+        null
+      );
+      break;
+    }
+
     case "payment.succeeded": {
       if (payload.provider_id != null) {
         notify(
@@ -80,20 +93,28 @@ function dispatch(event) {
     default:
       logger.warn({ type: event.type, id: event.id }, "relay: unknown event type");
   }
+    return outgoing;
 }
 
 // Drain up to 100 unprocessed events. Each is claimed (processed_at) before dispatch; a concurrent
-// or repeated pass that loses the claim skips the event. Returns the number of events processed.
-export function runRelayOnce() {
+// or repeated pass that loses the claim skips the event. If notification-svc cannot be reached the
+// claim is released, so the event is retried on the next pass instead of being lost. Each
+// notification carries the key "event-<id>-<n>", so a retry never creates a duplicate.
+// Returns the number of events processed.
+export async function runRelayOnce() {
   const rows = listUnprocessed(100);
   let processed = 0;
   for (const event of rows) {
     if (claim(event.id) === 0) continue; // someone else already claimed it
     try {
-      dispatch(event);
+      const outgoing = dispatch(event);
+      for (const [i, notification] of outgoing.entries()) {
+        await sendNotification(notification, `event-${event.id}-${i}`);
+      }
       processed += 1;
     } catch (err) {
-      logger.error({ err: err.message, eventId: event.id }, "relay: dispatch failed");
+      releaseClaim(event.id);
+      logger.error({ err: err.message, eventId: event.id }, "relay: delivery failed, will retry");
     }
   }
   return processed;
@@ -101,13 +122,18 @@ export function runRelayOnce() {
 
 export function startRelay() {
   if (globalThis[RELAY]) return;
-  const handle = setInterval(() => {
+  let running = false; // one pass at a time: a slow notification-svc must not start a second pass
+  const handle = setInterval(async () => {
+    if (running) return;
+    running = true;
     try {
-      runRelayOnce();
+      await runRelayOnce();
     } catch (err) {
       logger.error({ err: err.message }, "relay: pass failed");
+    } finally {
+      running = false;
     }
-  }, 1000);
+  }, 1000); // 1 second
   // Don't keep the process alive solely for the relay.
   if (typeof handle.unref === "function") handle.unref();
   globalThis[RELAY] = handle;
