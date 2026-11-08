@@ -70,3 +70,22 @@ export function setPaymentEventSender(fn) {
 export function sendPaymentEvent(event) {
   return eventSender(event);
 }
+
+
+// ---------- reads: the provider's wallet lives in payment-svc ----------
+
+// Asks payment-svc for the signed-in provider's wallet (balance, commission owed, transactions).
+// Returns null if payment-svc is down, slow or says no, so the page can say so instead of crashing.
+export async function fetchWallet(token) {
+  try {
+    const res = await fetch(`${PAYMENT_SVC_URL}/api/provider/wallet`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(3000), // give up after 3 seconds
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}

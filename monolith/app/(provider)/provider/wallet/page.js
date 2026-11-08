@@ -1,14 +1,25 @@
 export const dynamic = "force-dynamic";
 
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { getSession } from "#lib/http/session.js";
-import * as payments from "#lib/modules/payments/service.js";
+import { fetchWallet } from "#lib/modules/payments/client.js";
 import { money } from "../../../_ui/format.js";
 
-export default function WalletPage() {
+export default async function WalletPage() {
   const session = getSession();
   if (!session || session.role !== "provider") redirect("/provider/login");
-  const wallet = payments.getWallet(session.sub);
+  const wallet = await fetchWallet(cookies().get("edemand_token")?.value);
+
+  // If payment-svc is down, the rest of the site keeps working; only this page says so.
+  if (wallet === null) {
+    return (
+      <div>
+        <h1>Wallet</h1>
+        <p className="muted">Your wallet is unavailable right now. Please try again later.</p>
+      </div>
+    );
+  }
 
   return (
     <div>
