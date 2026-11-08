@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import * as catalog from "#lib/modules/catalog/service.js";
 import { money } from "./_ui/format.js";
 
+
 export default function Home() {
   const categories = catalog.listCategories();
   const featured = catalog.topRated(6);
