@@ -8,6 +8,7 @@
    import { listUnprocessed, claim, releaseClaim } from "../../db/events.js";
 import { logger } from "../../logger.js";
 import { sendNotification } from "./client.js";
+import { sendPaymentEvent } from "../payments/client.js";
 import * as catalogRepository from "../catalog/repository.js";
 import * as providersRepository from "../providers/repository.js";
 
@@ -48,6 +49,12 @@ function dispatch(event) {
       );
       break;
     }
+
+    case "booking.cancelled":
+      // No notification of its own (booking.status_changed already tells the other side);
+      // payment-svc settles it (see PAYMENT_EVENTS below).
+      break;
+
     case "booking.completed": {
       notify(
         "customer", payload.customer_id, "rating_request", "How did it go?",
@@ -96,6 +103,10 @@ function dispatch(event) {
     return outgoing;
 }
 
+// Events payment-svc needs to settle money: a completed job credits the provider (or records the
+// commission owed on cash), a cancelled one cancels the intent or records the refund.
+const PAYMENT_EVENTS = new Set(["booking.completed", "booking.cancelled"]);
+
 // Drain up to 100 unprocessed events. Each is claimed (processed_at) before dispatch; a concurrent
 // or repeated pass that loses the claim skips the event. If notification-svc cannot be reached the
 // claim is released, so the event is retried on the next pass instead of being lost. Each
@@ -108,6 +119,15 @@ export async function runRelayOnce() {
     if (claim(event.id) === 0) continue; // someone else already claimed it
     try {
       const outgoing = dispatch(event);
+      if (PAYMENT_EVENTS.has(event.type)) {
+        // event_id is stable for this outbox row, so payment-svc applies it once however often
+        // a retry delivers it.
+        await sendPaymentEvent({
+          event_id: `monolith-event-${event.id}`,
+          type: event.type,
+          payload: JSON.parse(event.payload_json),
+        });
+      }
       for (const [i, notification] of outgoing.entries()) {
         await sendNotification(notification, `event-${event.id}-${i}`);
       }

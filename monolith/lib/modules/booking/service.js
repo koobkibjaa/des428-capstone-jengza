@@ -277,6 +277,7 @@ export function completeBooking(orderId, providerId, otp) {
     insertEvent("booking.completed", "order", orderId, {
       order_id: orderId, total_cents: order.total_cents, commission_cents: commission,
       provider_earnings_cents: earnings, customer_id: order.customer_id, provider_id: providerId,
+      payment_method: order.payment_method, // payment-svc needs it to settle gateway vs cash
     });
     insertEvent("booking.status_changed", "order", orderId, {
       order_id: orderId, from: "started", to: "completed",
@@ -313,6 +314,13 @@ export function cancelBooking(orderId, customerId) {
       order_id: orderId, from: order.status, to: "cancelled",
       customer_id: customerId, provider_id: order.provider_id, actor_role: "customer",
     });
+
+        // For payment-svc: cancel the unpaid intent, or record the refund of a paid booking.
+    insertEvent("booking.cancelled", "order", orderId, {
+      order_id: orderId, customer_id: customerId, provider_id: order.provider_id,
+      total_cents: order.total_cents, refunded,
+    });
+
 
     return { order: toPublicOrder(repository.findOrderById(orderId)), refunded };
   });

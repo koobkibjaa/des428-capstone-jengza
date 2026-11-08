@@ -46,3 +46,27 @@ export function setPaymentClient(fn) {
 export function createPaymentIntent(intent, idempotencyKey) {
   return impl(intent, idempotencyKey);
 }
+
+
+// ---------- booking events (completed / cancelled) for payment-svc to settle ----------
+
+async function postEvent(event) {
+  const res = await fetch(`${PAYMENT_SVC_URL}/internal/events`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(event),
+    signal: AbortSignal.timeout(3000), // give up after 3 seconds; the relay retries next pass
+  });
+  if (!res.ok) throw new Error(`payment-svc answered ${res.status}`);
+}
+
+let eventSender = postEvent;
+
+// Tests swap in a fake so they run without payment-svc.
+export function setPaymentEventSender(fn) {
+  eventSender = fn ?? postEvent;
+}
+
+export function sendPaymentEvent(event) {
+  return eventSender(event);
+}

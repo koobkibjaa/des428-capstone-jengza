@@ -127,6 +127,19 @@ def get_payment_intent(order_id: int):
         raise ApiError(404, f"no payment intent for order {order_id}")
     return db.public_intent(intent)
 
+@app.post("/internal/events")
+async def booking_event(request: Request):
+    # The monolith's relay delivers booking.completed / booking.cancelled. db.apply_event records
+    # the event_id in processed_events in the same transaction as the money movement, so a
+    # repeated delivery is answered 200 but changes nothing.
+    body = await _body(request)
+    event_id = _text(body, "event_id")
+    type_ = _text(body, "type")
+    payload = body.get("payload")
+    if not isinstance(payload, dict):
+        raise ApiError(400, "payload is required")
+    applied = await run_in_threadpool(db.apply_event, event_id, type_, payload)
+    return {"received": True, "applied": applied}
 
 @app.get("/faults")
 def faults_status():
