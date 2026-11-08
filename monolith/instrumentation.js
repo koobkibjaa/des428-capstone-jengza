@@ -7,5 +7,9 @@ export async function register() {
     bootstrapDb();
     const { startRelay } = await import("./lib/modules/notifications/relay.js");
     startRelay();
+    const { startPublisher } = await import("./lib/messaging/publisher.js");
+    const { startConsumer } = await import("./lib/messaging/consumer.js");
+    startPublisher();
+    startConsumer();
   }
 }

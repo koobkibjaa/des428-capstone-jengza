@@ -33,7 +33,7 @@ test("admin", async (t) => {
 
     const after = getDb().prepare("SELECT is_approved FROM provider_profiles WHERE provider_id = ?").get(glowId);
     assert.equal(after.is_approved, 1);
-    const note = getDb().prepare("SELECT COUNT(*) AS n FROM notifications WHERE recipient_role = 'provider' AND recipient_id = ? AND type = 'provider_approved'").get(glowId).n;
+    const note = getDb().prepare("SELECT COUNT(*) AS n FROM events WHERE type = 'provider.approved' AND aggregate_id = ?").get(glowId).n;
     assert.equal(note, 1);
   });
 

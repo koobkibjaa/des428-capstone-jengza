@@ -26,9 +26,13 @@ services:
     expose:
       - "3000"
     environment:
+      RABBITMQ_URL: amqp://edemand:${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}@rabbitmq:5672/
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:?set WEBHOOK_SECRET in .env}
       NOTIFICATION_SVC_URL: http://notification-svc:4001
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/api/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
       interval: 10s
@@ -63,11 +67,14 @@ services:
     expose:
       - "8000"
     environment:
+      RABBITMQ_URL: amqp://edemand:${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}@rabbitmq:5672/
       DATABASE_URL: postgresql://app:${PAY_DB_PASSWORD:?set PAY_DB_PASSWORD in .env}@payment-db:5432/payments
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:?set WEBHOOK_SECRET in .env}
     depends_on:
       payment-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
   
   payment-db:
@@ -119,7 +126,18 @@ services:
       start_period: 10s
       retries: 5
       
-
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    ports: ["15672:15672"] # management UI
+    environment:
+      RABBITMQ_DEFAULT_USER: edemand
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 6
 
   # docker compose run --rm test
   # Boots its own in-memory database (see test-helpers/boot.js), so it does not need `edemand`

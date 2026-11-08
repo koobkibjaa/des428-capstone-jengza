@@ -9,6 +9,7 @@ export const SCHEMA_SQL = `
 PRAGMA foreign_keys = ON;
 
 DROP TABLE IF EXISTS idempotency_keys;
+DROP TABLE IF EXISTS processed_events;
 DROP TABLE IF EXISTS events;
 DROP TABLE IF EXISTS notifications;
 DROP TABLE IF EXISTS reviews;
@@ -246,16 +247,27 @@ CREATE INDEX idx_notifications_recipient ON notifications(recipient_role, recipi
 
 -- ========== Shared infra ==========
 -- Outbox: domain events written in the SAME tx as the state change; drained by the relay.
+-- published_at = RabbitMQ confirmed the message
+-- processed_at = the relay drained it from the outbox and applied it to the read model
 CREATE TABLE events (
   id INTEGER PRIMARY KEY,
+  event_id TEXT NOT NULL UNIQUE,
   type TEXT NOT NULL,
   aggregate_type TEXT NOT NULL,
   aggregate_id INTEGER NOT NULL,
   payload_json TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  processed_at TEXT
+  processed_at TEXT,
+  published_at TEXT
 );
 CREATE INDEX idx_events_unprocessed ON events(processed_at) WHERE processed_at IS NULL;
+CREATE INDEX idx_events_unpublished ON events(id) WHERE published_at IS NULL;
+
+CREATE TABLE processed_events (
+  event_id TEXT PRIMARY KEY,
+  type TEXT NOT NULL,
+  processed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
 
 CREATE TABLE idempotency_keys (
   key TEXT PRIMARY KEY, endpoint TEXT NOT NULL,

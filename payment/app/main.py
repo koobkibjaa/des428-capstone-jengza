@@ -19,11 +19,10 @@ from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from . import config, db, faults
+from . import config, consumer, db, faults, publisher
 from .errors import ApiError
 
 from .auth import get_auth
-
 
 def require_role(request: Request, role: str) -> int:
     # Same rule as the monolith's getAuth(req, role): right role, else 403. Returns the user id.
@@ -38,7 +37,8 @@ log = logging.getLogger("payment-service")
 @asynccontextmanager
 async def lifespan(app):
     db.init()
-    
+    consumer.start()
+    publisher.start()
     yield
 
 

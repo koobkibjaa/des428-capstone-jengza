@@ -4,6 +4,7 @@
 const NODE_ENV = process.env.NODE_ENV || "development";
 
 export const config = Object.freeze({
+  rabbitmqUrl: process.env.RABBITMQ_URL || "",
   nodeEnv: NODE_ENV,
   isTest: NODE_ENV === "test",
   port: parseInt(process.env.PORT, 10) || 3000,

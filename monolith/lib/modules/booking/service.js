@@ -276,7 +276,7 @@ export function completeBooking(orderId, providerId, otp) {
 
     insertEvent("booking.completed", "order", orderId, {
       order_id: orderId, total_cents: order.total_cents, commission_cents: commission,
-      provider_earnings_cents: earnings, customer_id: order.customer_id, provider_id: providerId,
+      provider_earnings_cents: earnings, customer_id: order.customer_id, provider_id: providerId,payment_method: order.payment_method,
     });
     insertEvent("booking.status_changed", "order", orderId, {
       order_id: orderId, from: "started", to: "completed",
@@ -309,6 +309,11 @@ export function cancelBooking(orderId, customerId) {
       refunded = true;
     }
 
+    insertEvent("booking.cancelled", "order", orderId, {
+    order_id: orderId, customer_id: customerId, provider_id: order.provider_id,
+    total_cents: order.total_cents, refunded,
+    });
+    
     insertEvent("booking.status_changed", "order", orderId, {
       order_id: orderId, from: order.status, to: "cancelled",
       customer_id: customerId, provider_id: order.provider_id, actor_role: "customer",

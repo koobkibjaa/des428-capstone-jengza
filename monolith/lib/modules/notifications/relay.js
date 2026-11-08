@@ -13,75 +13,13 @@ import * as providersRepository from "../providers/repository.js";
 
 const RELAY = Symbol.for("edemand.relay.interval");
 
-function notify(recipientRole, recipientId, type, title, body, orderId = null) {
-  notificationsRepository.insert({ recipientRole, recipientId, type, title, body, orderId });
-}
-
 function dispatch(event) {
+  if (event.type !== "review.created") return; // everything else goes to RabbitMQ
   const payload = JSON.parse(event.payload_json);
-  switch (event.type) {
-    case "review.created": {
-      // Eventual consistency: recompute the service AND provider aggregates from the reviews table.
-      catalogRepository.recomputeRatingAggregate(payload.service_id);
-      providersRepository.recomputeRatingAggregate(payload.provider_id);
-      notify(
-        "provider", payload.provider_id, "new_review", "New review",
-        `You received a ${payload.rating}-star review on booking #${payload.order_id}.`,
-        payload.order_id
-      );
-      break;
-    }
-    case "booking.status_changed": {
-      // Notify the counterparty of whoever drove the transition.
-      const toCustomer = payload.actor_role === "provider";
-      const recipientRole = toCustomer ? "customer" : "provider";
-      const recipientId = toCustomer ? payload.customer_id : payload.provider_id;
-      notify(
-        recipientRole, recipientId, "booking_status",
-        `Booking ${payload.to}`,
-        `Booking #${payload.order_id} is now ${payload.to}.`,
-        payload.order_id
-      );
-      break;
-    }
-    case "booking.completed": {
-      notify(
-        "customer", payload.customer_id, "rating_request", "How did it go?",
-        `Booking #${payload.order_id} is complete — leave a review for your provider.`,
-        payload.order_id
-      );
-      break;
-    }
-    case "bid.accepted": {
-      notify(
-        "provider", payload.winner_provider_id, "bid_accepted", "Your bid was accepted",
-        `Your bid on job #${payload.job_request_id} was accepted — booking #${payload.order_id} created.`,
-        payload.order_id
-      );
-      for (const loserId of payload.loser_provider_ids || []) {
-        notify(
-          "provider", loserId, "bid_rejected", "Bid not selected",
-          `Your bid on job #${payload.job_request_id} was not selected.`,
-          null
-        );
-      }
-      break;
-    }
-    case "payment.succeeded": {
-      if (payload.provider_id != null) {
-        notify(
-          "provider", payload.provider_id, "payment_received", "Payment received",
-          `Payment of ${payload.amount_cents} cents was received for booking #${payload.order_id}.`,
-          payload.order_id
-        );
-      }
-      break;
-    }
-    default:
-      logger.warn({ type: event.type, id: event.id }, "relay: unknown event type");
-  }
+  catalogRepository.recomputeRatingAggregate(payload.service_id);
+  providersRepository.recomputeRatingAggregate(payload.provider_id);
 }
-
+ 
 // Drain up to 100 unprocessed events. Each is claimed (processed_at) before dispatch; a concurrent
 // or repeated pass that loses the claim skips the event. Returns the number of events processed.
 export function runRelayOnce() {

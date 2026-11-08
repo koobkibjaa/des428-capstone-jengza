@@ -3,7 +3,7 @@
 import os
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://payments:payments-dev@localhost:5432/payments")
-
+RABBITMQ_URL = os.environ.get("RABBITMQ_URL", "amqp://edemand:edemand-dev@localhost:5672/")
 
 # Keycloak-issued tokens, checked against Keycloak's public keys (see auth.py).
 # The realm role only the monolith's service account holds; required on /internal/* routes.
