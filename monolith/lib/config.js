@@ -11,6 +11,8 @@ export const config = Object.freeze({
   oidcIssuer: process.env.OIDC_ISSUER || "http://keycloak:8080/realms/edemand",
   kcWebClientSecret: process.env.KC_WEB_CLIENT_SECRET,
   kcMonolithClientSecret: process.env.KC_MONOLITH_CLIENT_SECRET,
+  // RabbitMQ (Area C): where domain events between the services travel.
+  rabbitmqUrl: process.env.RABBITMQ_URL,
   logLevel: process.env.LOG_LEVEL || (NODE_ENV === "test" ? "silent" : "info"),
   bcryptRounds: parseInt(process.env.BCRYPT_ROUNDS, 10) || 10,
   // First order id after a fresh seed. sqlite_sequence is primed to (firstOrderId - 1) so the next

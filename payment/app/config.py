@@ -22,5 +22,5 @@ DEAD_LETTER_EXCHANGE = "payment-service.dlx"
 WEBHOOK_SECRET = os.environ["WEBHOOK_SECRET"]
 DEAD_LETTER_QUEUE = "payment-service.events.dead"
 #==============================
-# Where payment-service delivers its outbox events (payment.succeeded) for now. Area C: RabbitMQ.
-MONOLITH_URL = os.environ.get("MONOLITH_URL", "http://monolith:3000")
+# RabbitMQ (Area C): the outbox is published to the topic exchange EXCHANGE.
+RABBITMQ_URL = os.environ["RABBITMQ_URL"]

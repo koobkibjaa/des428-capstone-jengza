@@ -9,6 +9,7 @@ export const SCHEMA_SQL = `
 PRAGMA foreign_keys = ON;
 
 DROP TABLE IF EXISTS idempotency_keys;
+DROP TABLE IF EXISTS processed_events;
 DROP TABLE IF EXISTS events;
 DROP TABLE IF EXISTS reviews;
 DROP TABLE IF EXISTS bids;
@@ -208,6 +209,14 @@ CREATE TABLE events (
   processed_at TEXT
 );
 CREATE INDEX idx_events_unprocessed ON events(processed_at) WHERE processed_at IS NULL;
+
+-- Area C: ids of events received from other services through RabbitMQ. Claimed in the same
+-- transaction as the event's effect, so a second delivery of the same event changes nothing.
+CREATE TABLE processed_events (
+  event_id TEXT PRIMARY KEY,
+  type TEXT NOT NULL,
+  processed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
 
 CREATE TABLE idempotency_keys (
   key TEXT PRIMARY KEY, endpoint TEXT NOT NULL,

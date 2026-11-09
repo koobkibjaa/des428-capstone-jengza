@@ -32,8 +32,11 @@ services:
       OIDC_ISSUER: http://keycloak:8080/realms/edemand
       KC_WEB_CLIENT_SECRET: ${KC_WEB_CLIENT_SECRET:?set KC_WEB_CLIENT_SECRET in .env}
       KC_MONOLITH_CLIENT_SECRET: ${KC_MONOLITH_CLIENT_SECRET:?set KC_MONOLITH_CLIENT_SECRET in .env}
+      RABBITMQ_URL: amqp://edemand:${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}@rabbitmq:5672/
     depends_on:
       keycloak:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/api/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
@@ -49,10 +52,12 @@ services:
     environment:
       DATABASE_URL: postgresql://app:${PAY_DB_PASSWORD:?set PAY_DB_PASSWORD in .env}@payment-db:5432/payments
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:?set WEBHOOK_SECRET in .env}
-      MONOLITH_URL: http://monolith:3000
+      RABBITMQ_URL: amqp://edemand:${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}@rabbitmq:5672/
       OIDC_ISSUER: http://keycloak:8080/realms/edemand
     depends_on:
       payment-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
   
   payment-db:
@@ -125,6 +130,25 @@ services:
       timeout: 5s
       start_period: 60s
       retries: 10
+
+  #=============================================================
+  # RabbitMQ: the message broker (Area C). Services publish domain events to the topic exchange
+  # "edemand.events" and each service reads its own durable queue. Ported from the areaC branch.
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: edemand
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
+    expose:
+      - "5672"
+    ports:
+      - "15672:15672" # management UI: http://localhost:15672
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 6
 
 
   # docker compose run --rm test

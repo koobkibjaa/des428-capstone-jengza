@@ -9,5 +9,7 @@ export async function register() {
     startRelay();
     const { warmUpKeys } = await import("./lib/http/keycloak.js");
     warmUpKeys(); // fetch Keycloak's public keys now, so the first page load can check tokens
+    const { startConsumer } = await import("./lib/messaging/consumer.js");
+    startConsumer(); // events from the other services, through RabbitMQ (Area C)
   }
 }

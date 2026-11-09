@@ -322,12 +322,16 @@ export function rescheduleBooking(orderId, auth, { service_date, starting_time }
 }
 
 //============================
-// ---------- events from payment-svc ----------
-// payment-svc tells the monolith a booking was paid. Marking it paid and writing the outbox event
-// (which the relay turns into the provider's "Payment received" notification) share one
-// transaction. A repeated delivery finds the order already paid and does nothing.
-export function recordPaymentSucceeded(payload) {
+// ---------- events from payment-svc (through RabbitMQ, Area C) ----------
+// payment-svc tells the monolith a booking was paid. Claiming the event id, marking the order paid
+// and writing the outbox event (which the relay turns into the provider's "Payment received"
+// notification) share one transaction. A repeated delivery of the same event changes nothing.
+export function recordPaymentSucceeded(eventId, payload) {
   const run = getDb().transaction(() => {
+    const claimed = getDb()
+      .prepare("INSERT OR IGNORE INTO processed_events (event_id, type) VALUES (?, 'payment.succeeded')")
+      .run(eventId).changes;
+    if (claimed === 0) return { applied: false }; // this event was already applied
     const changed = repository.markPaidIfPending(payload.order_id);
     if (changed === 0) return { applied: false };
     insertEvent("payment.succeeded", "order", payload.order_id, {
