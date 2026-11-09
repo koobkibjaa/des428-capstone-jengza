@@ -96,7 +96,30 @@ services:
       timeout: 3s
       start_period: 10s
       retries: 5
-      
+  #=============================================================
+  # Keycloak: the identity provider (Area B). It issues the tokens that every service checks.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.7
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?set KC_ADMIN_PASSWORD in .env}
+      KC_HOSTNAME: http://keycloak:8080
+      KC_HOSTNAME_ADMIN: http://localhost:8081
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_WEB_CLIENT_SECRET: ${KC_WEB_CLIENT_SECRET:?set KC_WEB_CLIENT_SECRET in .env}
+      KC_MONOLITH_CLIENT_SECRET: ${KC_MONOLITH_CLIENT_SECRET:?set KC_MONOLITH_CLIENT_SECRET in .env}
+    volumes:
+      - ./keycloak/edemand-realm.json:/opt/keycloak/data/import/edemand-realm.json:ro
+    ports:
+      - "8081:8080"
+    healthcheck:
+      test: ["CMD", "bash", "-c", 'exec 3<>/dev/tcp/127.0.0.1/9000 && printf "GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3 && grep -q "200 OK" <&3']
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 10
 
 
   # docker compose run --rm test
