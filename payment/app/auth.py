@@ -11,10 +11,6 @@ _jwks = jwt.PyJWKClient(f"{config.OIDC_ISSUER}/protocol/openid-connect/certs", c
 
 
 def _verify(token):
-    # TEMPORARY (B2 until B4): the monolith still signs its own HS256 tokens, so accept those too.
-    if jwt.get_unverified_header(token).get("alg") == "HS256":
-        payload = jwt.decode(token, config.JWT_SECRET, algorithms=["HS256"], options={"verify_sub": False})
-        return {"sub": int(payload["sub"]), "role": payload["role"]}
     key = _jwks.get_signing_key_from_jwt(token).key
     payload = jwt.decode(token, key, algorithms=["RS256"], audience=AUDIENCE, issuer=config.OIDC_ISSUER)
     # "sub" in a Keycloak token is Keycloak's own id; the user's id in our system is the "uid" claim.
