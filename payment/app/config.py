@@ -6,8 +6,9 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://payments:payments-de
 
 
 # Keycloak-issued tokens, checked against Keycloak's public keys (see auth.py).
-# The realm role only the monolith's service account holds; required on /internal/* routes.
-INTERNAL_ROLE = "internal-caller"
+# The "role" claim that only machine tokens carry (the monolith's client in Keycloak sets it);
+# required on every /internal/* route.
+INTERNAL_ROLE = "service"
 
 # Our Keycloak realm. Only tokens it issued are accepted (the "iss" claim must match exactly).
 OIDC_ISSUER = os.environ.get("OIDC_ISSUER", "http://keycloak:8080/realms/edemand")

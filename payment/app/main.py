@@ -32,6 +32,14 @@ def require_role(request: Request, role: str) -> int:
         raise ApiError(403, f"this route requires role: {role}")
     return auth["sub"]
 
+
+
+def require_service(request: Request):
+    # /internal/* is for other services only: the caller needs a Keycloak machine token
+    # (client credentials, role "service"), never a user's token. No token -> 401, user token -> 403.
+    if get_auth(request)["role"] != config.INTERNAL_ROLE:
+        raise ApiError(403, "this route is for services only")
+
 log = logging.getLogger("payment-service")
 
 
@@ -103,6 +111,7 @@ async def lost_reply(request: Request, err: faults.LostReply):
 async def create_payment_intent(request: Request):
     # Called by the monolith while it places a gateway booking. Idempotency-Key is required: a
     # retried call with the same key gets the first answer back instead of a second intent.
+    require_service(request)
     key = request.headers.get("idempotency-key")
     if not key:
         raise ApiError(400, "Idempotency-Key header is required")
@@ -121,7 +130,8 @@ async def create_payment_intent(request: Request):
 
 
 @app.get("/internal/payment-intents/{order_id}")
-def get_payment_intent(order_id: int):
+def get_payment_intent(order_id: int, request: Request):
+    require_service(request)
     intent = db.find_intent_by_order(order_id)
     if intent is None:
         raise ApiError(404, f"no payment intent for order {order_id}")
@@ -132,6 +142,7 @@ async def booking_event(request: Request):
     # The monolith's relay delivers booking.completed / booking.cancelled. db.apply_event records
     # the event_id in processed_events in the same transaction as the money movement, so a
     # repeated delivery is answered 200 but changes nothing.
+    require_service(request)
     body = await _body(request)
     event_id = _text(body, "event_id")
     type_ = _text(body, "type")

@@ -9,13 +9,11 @@ from .errors import ApiError
 AUDIENCE = "payment-svc"
 _jwks = jwt.PyJWKClient(f"{config.OIDC_ISSUER}/protocol/openid-connect/certs", cache_keys=True)
 
-
 def _verify(token):
     key = _jwks.get_signing_key_from_jwt(token).key
     payload = jwt.decode(token, key, algorithms=["RS256"], audience=AUDIENCE, issuer=config.OIDC_ISSUER)
     # "sub" in a Keycloak token is Keycloak's own id; the user's id in our system is the "uid" claim.
     return {"sub": payload.get("uid"), "role": payload.get("role")}
-
 
 def get_auth(request: Request):
     token = None

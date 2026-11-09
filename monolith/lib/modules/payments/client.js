@@ -1,5 +1,8 @@
 // How the monolith asks payment-svc (its own service since Area A) to open a payment intent.
-// Inside the Docker network only: the gateway never routes /internal/* from outside.
+// Inside the Docker network only: the gateway never routes /internal/* from outside, and every call
+// carries the monolith's own Keycloak token (role "service"), which payment-svc checks.
+import { getMachineToken } from "../../http/keycloak.js";
+
 const PAYMENT_SVC_URL = process.env.PAYMENT_SVC_URL || "http://payment:8000";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -7,7 +10,11 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function postIntent(intent, idempotencyKey) {
   const res = await fetch(`${PAYMENT_SVC_URL}/internal/payment-intents`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+    headers: {
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey,
+      Authorization: `Bearer ${await getMachineToken()}`,
+    },
     body: JSON.stringify(intent),
     signal: AbortSignal.timeout(2000), // give up on one try after 2 seconds
   });
@@ -53,7 +60,7 @@ export function createPaymentIntent(intent, idempotencyKey) {
 async function postEvent(event) {
   const res = await fetch(`${PAYMENT_SVC_URL}/internal/events`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${await getMachineToken()}` },
     body: JSON.stringify(event),
     signal: AbortSignal.timeout(3000), // give up after 3 seconds; the relay retries next pass
   });

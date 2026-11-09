@@ -68,7 +68,8 @@ export function verifyToken(token) {
 
 let machineToken = null; // the monolith's own token (client credentials), reused until it expires
 
-async function getMachineToken() {
+// Also sent on every call to the services' /internal routes (Area B: every call carries a token).
+export async function getMachineToken() {
   if (machineToken && machineToken.expiresAt > Date.now() + 10_000) return machineToken.value;
   const body = await postForm(TOKEN_URL, {
     grant_type: "client_credentials",

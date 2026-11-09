@@ -173,11 +173,20 @@ app.post("/api/notifications/:id/read", requireAuth, async (req, res, next) => {
     next(err);
   }
 });
-
+//=============================
+// /internal/* is for other services only: the caller needs a Keycloak machine token (client
+// credentials, role "service"), never a user's token. No token -> 401, user token -> 403.
+async function requireService(req, res, next) {
+  await requireAuth(req, res, () => {
+    if (req.auth.role !== "service") return sendError(req, res, 403, "this route is for services only");
+    next();
+  });
+}
+//=============================
 // POST /internal/notifications : the monolith hands over a new notification.
 // Internal only: the gateway never routes /internal/*, so it is reachable just inside Docker.
 // Idempotency-Key is required; the same key twice saves one row (the retry is answered 200).
-app.post("/internal/notifications", express.json(), async (req, res, next) => {
+app.post("/internal/notifications", requireService, express.json(), async (req, res, next) => {
   try {
     const key = req.get("idempotency-key");
     if (!key) return sendError(req, res, 400, "Idempotency-Key header is required");
