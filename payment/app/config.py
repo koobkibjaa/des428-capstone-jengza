@@ -9,6 +9,9 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://payments:payments-de
 # The realm role only the monolith's service account holds; required on /internal/* routes.
 INTERNAL_ROLE = "internal-caller"
 
+# Our Keycloak realm. Only tokens it issued are accepted (the "iss" claim must match exactly).
+OIDC_ISSUER = os.environ.get("OIDC_ISSUER", "http://keycloak:8080/realms/edemand")
+
 # The payment gateway signs its callbacks with this shared secret (it cannot hold a Keycloak token).
 
 EXCHANGE = "edemand.events"

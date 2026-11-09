@@ -1,6 +1,7 @@
 import express from "express";
 import pg from "pg";
 import jwt from "jsonwebtoken";
+import { createRemoteJWKSet, jwtVerify, decodeProtectedHeader } from "jose";
 import { randomUUID } from "node:crypto";
 
 const app = express();
@@ -14,7 +15,13 @@ if (!JWT_SECRET) {
   console.error("JWT_SECRET is not set");
   process.exit(1);
 }
-
+//=================================
+// Keycloak (Area B): tokens are signed with Keycloak's private key; we check them with its public
+// keys (JWKS), fetched once and cached. A token must come from our realm (issuer) and be meant for
+// this service (audience), or it is refused with 401.
+const OIDC_ISSUER = process.env.OIDC_ISSUER || "http://keycloak:8080/realms/edemand";
+const AUDIENCE = "notification-svc";
+const jwks = createRemoteJWKSet(new URL(`${OIDC_ISSUER}/protocol/openid-connect/certs`));
 //=================================
 // Database connection
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -72,16 +79,34 @@ function readToken(req) {
   return null;
 }
 
-function requireAuth(req, res, next) {
+//=============================
+//RequireAuth
+// Returns { sub, role }: sub is the user's id in the monolith (the "uid" claim of a Keycloak token).
+async function verifyToken(token) {
+  // TEMPORARY (B2 until B4): the monolith still signs its own HS256 tokens, so accept those too.
+  if (decodeProtectedHeader(token).alg === "HS256") {
+    const p = jwt.verify(token, JWT_SECRET);
+    return { sub: p.sub, role: p.role };
+  }
+  const { payload } = await jwtVerify(token, jwks, {
+    issuer: OIDC_ISSUER,
+    audience: AUDIENCE,
+    algorithms: ["RS256"],
+  });
+  return { sub: payload.uid, role: payload.role };
+}
+
+async function requireAuth(req, res, next) {
   const token = readToken(req);
   if (!token) return sendError(req, res, 401, "missing bearer token");
   try {
-    req.auth = jwt.verify(token, JWT_SECRET); // { sub, role, email }
-    next();
+    req.auth = await verifyToken(token);
   } catch (err) {
-    sendError(req, res, 401, `invalid token: ${err.message}`);
+    return sendError(req, res, 401, `invalid token: ${err.message}`);
   }
+  next();
 }
+//=============================
 
 // What the outside world sees of a notification (same fields as the monolith).
 function publicNotification(row) {
