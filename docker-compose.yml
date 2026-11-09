@@ -46,6 +46,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:?set WEBHOOK_SECRET in .env}
       MONOLITH_URL: http://monolith:3000
+      OIDC_ISSUER: http://keycloak:8080/realms/edemand
     depends_on:
       payment-db:
         condition: service_healthy
