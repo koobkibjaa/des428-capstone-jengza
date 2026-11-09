@@ -202,7 +202,7 @@ def handle_webhook(gateway_event_id, type_, gateway_ref, payload):
                VALUES (%s, %s, %s, 'charge', %s, 'gateway', %s, 'succeeded')""",
             (intent["order_id"], intent["customer_id"], intent["provider_id"], intent["amount_cents"], gateway_ref),
         )
-        # The monolith marks its order paid when it receives this; notification-service tells the provider.
+        # The monolith marks its order paid when it receives this; notification-svc tells the provider.
         _emit(conn, "payment.succeeded", "order", intent["order_id"], {
             "order_id": intent["order_id"], "customer_id": intent["customer_id"],
             "provider_id": intent["provider_id"], "amount_cents": intent["amount_cents"],

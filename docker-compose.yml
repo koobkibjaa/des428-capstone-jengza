@@ -36,28 +36,6 @@ services:
       timeout: 3s
       start_period: 10s
       retries: 3
-      
-
-  # notification:
-  #   build: ./notification
-  #   environment:
-  #     DATABASE_URL: postgresql://app:${NOTIF_DB_PASSWORD}@notification-db:5432/notifications
-  #   depends_on:
-  #     notification-db:
-  #       condition: service_healthy
-
-  # notification-db:
-  #   image: postgres:16-alpine
-  #   environment:
-  #     POSTGRES_USER: app
-  #     POSTGRES_PASSWORD: ${NOTIF_DB_PASSWORD}
-  #     POSTGRES_DB: notifications
-  #   healthcheck:
-  #     test: ["CMD-SHELL", "pg_isready -U app -d notifications"]
-  #     interval: 3s
-  #     timeout: 3s
-  #     retries: 20
-    
 
   payment:
     build: ./payment
@@ -87,7 +65,7 @@ services:
   #==============================================================
   # Notification service from koobkib
   notification-svc:
-    build: ./services/notification-svc
+    build: ./notification
     expose:
       - "4001"
     environment:
