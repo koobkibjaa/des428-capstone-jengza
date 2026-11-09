@@ -7,5 +7,7 @@ export async function register() {
     bootstrapDb();
     const { startRelay } = await import("./lib/modules/notifications/relay.js");
     startRelay();
+    const { warmUpKeys } = await import("./lib/http/keycloak.js");
+    warmUpKeys(); // fetch Keycloak's public keys now, so the first page load can check tokens
   }
 }

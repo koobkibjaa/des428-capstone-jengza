@@ -12,6 +12,6 @@ const schema = z.object({ email: z.string().email(), password: z.string().min(1)
 
 export const POST = handle(async (req) => {
   const input = parse(schema, await readJson(req));
-  const { token } = identity.loginCustomer(input);
-  return json({ token }, { status: 200, headers: { "Set-Cookie": tokenCookie(token) } });
+  const { token, expiresIn } = await identity.loginCustomer(input);
+  return json({ token }, { status: 200, headers: { "Set-Cookie": tokenCookie(token, expiresIn) } });
 });

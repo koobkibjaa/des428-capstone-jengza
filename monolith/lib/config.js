@@ -7,8 +7,10 @@ export const config = Object.freeze({
   nodeEnv: NODE_ENV,
   isTest: NODE_ENV === "test",
   port: parseInt(process.env.PORT, 10) || 3000,
-  jwtSecret: process.env.JWT_SECRET || "dev secret - do not use in production",
-  jwtExpiresIn: process.env.JWT_EXPIRES_IN || "12h",
+  // Keycloak (Area B): our realm, and the secrets of the two clients the monolith uses.
+  oidcIssuer: process.env.OIDC_ISSUER || "http://keycloak:8080/realms/edemand",
+  kcWebClientSecret: process.env.KC_WEB_CLIENT_SECRET,
+  kcMonolithClientSecret: process.env.KC_MONOLITH_CLIENT_SECRET,
   logLevel: process.env.LOG_LEVEL || (NODE_ENV === "test" ? "silent" : "info"),
   bcryptRounds: parseInt(process.env.BCRYPT_ROUNDS, 10) || 10,
   // First order id after a fresh seed. sqlite_sequence is primed to (firstOrderId - 1) so the next

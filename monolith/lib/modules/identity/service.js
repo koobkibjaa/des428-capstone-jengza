@@ -5,7 +5,7 @@
 import bcrypt from "bcryptjs";
 import { config } from "../../config.js";
 import { getDb } from "../../db/index.js";
-import { signToken } from "../../http/auth.js";
+import { issueUserToken } from "../../http/keycloak.js";
 import * as repository from "./repository.js";
 import * as providersRepository from "../providers/repository.js";
 import { ConflictError, UnauthorizedError, NotFoundError } from "../../errors.js";
@@ -26,13 +26,19 @@ export function registerCustomer({ email, password, name, phone }) {
   return publicCustomer(repository.findCustomerById(id));
 }
 
-export function loginCustomer({ email, password }) {
+// Logs the user in at Keycloak (Area B). The username in Keycloak is "<role>-<id>", because a
+// customer and a provider may share an email address and ids repeat across the three tables.
+function keycloakToken(role, row, password) {
+  return issueUserToken({ username: `${role}-${row.id}`, uid: row.id, role, email: row.email, password });
+}
+
+export async function loginCustomer({ email, password }) {
   const customer = repository.findCustomerByEmail(email);
   if (!customer || !bcrypt.compareSync(password, customer.password_hash)) {
     throw new UnauthorizedError("invalid email or password");
   }
-  const token = signToken({ sub: customer.id, role: "customer", email: customer.email });
-  return { token, customer: publicCustomer(customer) };
+  const { token, expiresIn } = await keycloakToken("customer", customer, password);
+  return { token, expiresIn, customer: publicCustomer(customer) };
 }
 
 export function registerProvider({ email, password, name, phone, company_name }) {
@@ -49,23 +55,23 @@ export function registerProvider({ email, password, name, phone, company_name })
   return publicProvider(repository.findProviderById(id));
 }
 
-export function loginProvider({ email, password }) {
+export async function loginProvider({ email, password }) {
   const provider = repository.findProviderByEmail(email);
   if (!provider || !bcrypt.compareSync(password, provider.password_hash)) {
     throw new UnauthorizedError("invalid email or password");
   }
   const profile = providersRepository.findProfile(provider.id);
-  const token = signToken({ sub: provider.id, role: "provider", email: provider.email });
-  return { token, is_approved: profile ? Boolean(profile.is_approved) : false };
+  const { token, expiresIn } = await keycloakToken("provider", provider, password);
+  return { token, expiresIn, is_approved: profile ? Boolean(profile.is_approved) : false };
 }
 
-export function loginAdmin({ email, password }) {
+export async function loginAdmin({ email, password }) {
   const admin = repository.findAdminByEmail(email);
   if (!admin || !bcrypt.compareSync(password, admin.password_hash)) {
     throw new UnauthorizedError("invalid email or password");
   }
-  const token = signToken({ sub: admin.id, role: "admin", email: admin.email });
-  return { token };
+    const { token, expiresIn } = await keycloakToken("admin", admin, password);
+  return { token, expiresIn };
 }
 
 // The /me projection, role-appropriate.
@@ -85,3 +91,4 @@ export function getMe(auth) {
   if (!a) throw new NotFoundError("admin not found");
   return { role: "admin", id: a.id, email: a.email, name: a.name };
 }
+

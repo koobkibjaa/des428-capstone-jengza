@@ -3,14 +3,13 @@
 // payload { sub, role, email } or null. Used only by the UI (never by the API/test path), so its
 // dependence on next/headers cookies() is safe.
 import { cookies } from "next/headers";
-import jwt from "jsonwebtoken";
-import { config } from "../config.js";
+import { verifyToken } from "./keycloak.js";
 
 export function getSession() {
   const token = cookies().get("edemand_token")?.value;
   if (!token) return null;
   try {
-    return jwt.verify(token, config.jwtSecret);
+        return verifyToken(token);
   } catch {
     return null;
   }

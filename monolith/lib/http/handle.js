@@ -4,11 +4,13 @@
 // requestId + errorHandler middleware pair.
 import { requestId } from "./requestId.js";
 import { toResponse } from "./respond.js";
+import { prepareAuth } from "./auth.js";
 
 export function handle(fn) {
   return async (req, ctx = {}) => {
     const id = requestId(req);
     try {
+      await prepareAuth(req); // fetch Keycloak's public key first if this token needs a new one
       const res = await fn(req, ctx, id);
       if (res && res.headers && !res.headers.get("X-Request-Id")) {
         res.headers.set("X-Request-Id", id);

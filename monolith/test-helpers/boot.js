@@ -16,7 +16,22 @@ const { setPaymentClient, setPaymentEventSender } = await import("../lib/modules
 setPaymentClient(async (intent) => ({ id: 1, ...intent, status: "requires_payment" }));
 setPaymentEventSender(async () => {});
 //=============================
-
+// No Keycloak during tests: tokens are signed with a key pair made here, shaped like Keycloak's.
+const { generateKeyPairSync } = await import("node:crypto");
+const { default: jwt } = await import("jsonwebtoken");
+const { setTokenIssuer, addVerificationKey } = await import("../lib/http/keycloak.js");
+const { config } = await import("../lib/config.js");
+const testKeys = generateKeyPairSync("rsa", { modulusLength: 2048 });
+addVerificationKey("test-key", testKeys.publicKey);
+setTokenIssuer(async ({ uid, role, email }) => ({
+  token: jwt.sign(
+    { uid, role, email, aud: ["monolith", "notification-svc", "payment-svc"] },
+    testKeys.privateKey,
+    { algorithm: "RS256", keyid: "test-key", issuer: config.oidcIssuer, expiresIn: 3600 }
+  ),
+  expiresIn: 3600,
+}));
+//==============================
 export function freshBoot() {
   return bootstrapDb();
 }

@@ -1,16 +1,12 @@
-// JWT verification + role gates for route handlers. Tokens carry { sub, role, email } with
-// role ∈ {customer, provider, admin}. The token can arrive two ways and BOTH verify the same JWT:
+// Token verification + role gates for route handlers. Tokens are issued by Keycloak (Area B) and
+// checked in keycloak.js; getAuth returns { sub, role, email } with role ∈ {customer, provider, admin}
+// and sub = the user's id in our database. The token can arrive two ways:
 //   - Authorization: Bearer <jwt>   (API clients + the test suite)
 //   - Cookie: edemand_token=<jwt>    (the browser UI, set httpOnly by the login handlers)
-import jwt from "jsonwebtoken";
-import { config } from "../config.js";
+import { verifyToken, prepareKeys } from "./keycloak.js";
 import { UnauthorizedError, ForbiddenError } from "../errors.js";
 
-export function signToken(payload) {
-  return jwt.sign(payload, config.jwtSecret, { expiresIn: config.jwtExpiresIn });
-}
-
-function readToken(req) {
+export function readToken(req) {
   const header = req.headers.get("authorization");
   if (header && header.startsWith("Bearer ")) {
     const token = header.slice("Bearer ".length).trim();
@@ -28,6 +24,11 @@ function readToken(req) {
   return null;
 }
 
+// handle() calls this before every route handler, so getAuth (synchronous) has Keycloak's key.
+export function prepareAuth(req) {
+  return prepareKeys(readToken(req));
+}
+
 // Authenticates AND (optionally) authorizes in one step. `roles` may be a single role string or an
 // array; omit it for "any authenticated user". Returns the JWT payload { sub, role, email }.
 export function getAuth(req, roles) {
@@ -36,7 +37,7 @@ export function getAuth(req, roles) {
 
   let payload;
   try {
-    payload = jwt.verify(token, config.jwtSecret);
+    payload = verifyToken(token);
   } catch (err) {
     throw new UnauthorizedError(`invalid token: ${err.message}`);
   }
@@ -51,13 +52,13 @@ export function getAuth(req, roles) {
 }
 
 const COOKIE = "edemand_token";
-const TWELVE_HOURS = 12 * 60 * 60;
 
 // The httpOnly session cookie the browser UI carries. API clients ignore it and use Bearer; both
-// verify the same JWT.
-export function tokenCookie(token) {
-  return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${TWELVE_HOURS}`;
+// verify the same token. The cookie lives exactly as long as the Keycloak token inside it.
+export function tokenCookie(token, maxAgeSeconds) {
+  return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
 }
+
 export function clearCookie() {
   return `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 }
