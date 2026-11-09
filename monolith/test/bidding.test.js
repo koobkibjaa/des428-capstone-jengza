@@ -108,4 +108,15 @@ test("bidding", async (t) => {
     const asCustomer = await call(jobDetail.GET, { token: customer.token, params: { id: jobId } });
     assert.equal(asCustomer.body.bids.length, 1, "owner sees all bids");
   });
+
+  //=======================================
+  // Area B: the broken object-level authorization found in the inherited code, and its fix.
+  await t.test("another customer cannot read someone else's job (was 200, now 403)", async () => {
+    const job = await postJob(customer, "16:00");
+    const stranger = await registerCustomer();
+    const res = await call(jobDetail.GET, { token: stranger.token, params: { id: String(job.body.id) } });
+    assert.equal(res.status, 403);
+    assert.equal(res.body.title, undefined, "no job details leak in the refusal");
+  });
+  //=======================================
 });

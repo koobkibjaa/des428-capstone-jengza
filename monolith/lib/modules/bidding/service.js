@@ -76,6 +76,19 @@ export function listJobs(auth, { categoryIds } = {}) {
 export function getJob(id, auth) {
   const job = repository.findJobById(id);
   if (!job) throw new NotFoundError(`job ${id} not found`);
+
+  //==================================================
+  // Object-level authorization (Area B fix). Before, any signed-in user could read any job by
+  // changing the id in the URL. Now: a customer sees only their own jobs; a provider sees a job
+  // that is open for bids, or one they have bid on.
+  if (auth.role === "customer" && job.customer_id !== auth.sub) {
+    throw new ForbiddenError("you do not own this job");
+  }
+  if (auth.role === "provider" && job.status !== "open" && !repository.findBidByJobAndProvider(id, auth.sub)) {
+    throw new ForbiddenError("this job is not open for bids");
+  }
+  //==================================================
+
   const bidCount = repository.countBidsForJob(id);
 
   let bids;
