@@ -15,7 +15,7 @@ export const EXCHANGE = "edemand.events";
 const QUEUE = "monolith.events";
 const DEAD_LETTER_EXCHANGE = "monolith.dlx";
 const DEAD_LETTER_QUEUE = "monolith.events.dead";
-const KEYS = ["payment.succeeded"];
+const KEYS = ["payment.succeeded", "payment.failed"];
 const CONSUMER = Symbol.for("edemand.consumer");
 
 // One event -> its effect in the monolith. Returns true if applied, false for a duplicate.
@@ -23,6 +23,9 @@ const CONSUMER = Symbol.for("edemand.consumer");
 export function applyEvent(event) {
   if (event.type === "payment.succeeded") {
     return booking.recordPaymentSucceeded(event.event_id, event.payload).applied;
+  }
+    if (event.type === "payment.failed") {
+    return booking.recordPaymentFailed(event.event_id, event.payload).applied;
   }
   return false; // a type the monolith does not handle
 }

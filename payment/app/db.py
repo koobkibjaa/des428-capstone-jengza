@@ -184,8 +184,25 @@ def handle_webhook(gateway_event_id, type_, gateway_ref, payload):
         intent = conn.execute(
             "SELECT * FROM payment_intents WHERE gateway_ref = %s FOR UPDATE", (gateway_ref,)
         ).fetchone()
+             
         if not intent:
             raise ApiError(404, f"payment intent {gateway_ref} not found")  # rolls back the insert too
+
+        if type_ == "payment_intent.payment_failed":
+            # Saga trigger: the gateway says the payment failed. The intent flips and payment.failed
+            # is written to the outbox in this same transaction; the monolith undoes the booking.
+            failed = conn.execute(
+                "UPDATE payment_intents SET status = 'failed' WHERE id = %s AND status = 'requires_payment'",
+                (intent["id"],),
+            ).rowcount
+            if failed:
+                _emit(conn, "payment.failed", "order", intent["order_id"], {
+                    "order_id": intent["order_id"], "customer_id": intent["customer_id"],
+                    "provider_id": intent["provider_id"], "amount_cents": intent["amount_cents"],
+                    "reason": "gateway_declined",
+                })
+            conn.execute("UPDATE webhook_events SET processed_at = now() WHERE gateway_event_id = %s", (gateway_event_id,))
+            return {"replayed": False, "failed": bool(failed)}
 
         # Conditional flip: an already-settled (or cancelled) intent matches 0 rows and is not charged.
         flipped = conn.execute(

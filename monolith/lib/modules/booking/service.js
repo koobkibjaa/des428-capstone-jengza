@@ -343,8 +343,33 @@ export function recordPaymentSucceeded(eventId, payload) {
   });
   return run.immediate();
 }
-//=========================================
 
+// Saga compensation (Area C). payment-svc reports payment.failed: the customer's payment did not go
+// through, so the booking made in step 1 must be undone. Claiming the event id, cancelling the unpaid
+// order, releasing its slot_holds and writing the follow-on events share one transaction; a repeated
+// delivery, or a booking already cancelled or paid, changes nothing.
+export function recordPaymentFailed(eventId, payload) {
+  const run = getDb().transaction(() => {
+    const claimed = getDb()
+      .prepare("INSERT OR IGNORE INTO processed_events (event_id, type) VALUES (?, 'payment.failed')")
+      .run(eventId).changes;
+    if (claimed === 0) return { applied: false }; // this event was already applied
+    const order = repository.findOrderById(payload.order_id);
+    if (!order) return { applied: false };
+    if (repository.cancelUnpaidAtomic(payload.order_id) === 0) return { applied: false };
+    repository.deleteSlotHoldsForOrder(payload.order_id); // compensating action: free the slot
+    insertEvent("booking.status_changed", "order", payload.order_id, {
+      order_id: payload.order_id, from: order.status, to: "cancelled",
+      customer_id: order.customer_id, provider_id: order.provider_id, actor_role: "system",
+    });
+    insertEvent("booking.cancelled", "order", payload.order_id, {
+      order_id: payload.order_id, customer_id: order.customer_id, provider_id: order.provider_id,
+      total_cents: order.total_cents, refunded: false,
+    });
+    return { applied: true };
+  });
+  return run.immediate();
+}
 // ---------- reads ----------
 export function getBooking(orderId, auth) {
   const order = repository.findOrderById(orderId);

@@ -165,6 +165,13 @@ export function markPaidIfPending(orderId) {
 }
 //===========================
 
+// Saga compensation: cancel a booking nobody has paid for. Only an unpaid, still-open order flips,
+// so a repeated or late "payment.failed" changes nothing.
+export function cancelUnpaidAtomic(orderId) {
+  return getDb()
+    .prepare("UPDATE orders SET status = 'cancelled', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND payment_status = 'pending' AND status IN ('awaiting','confirmed')")
+    .run(orderId).changes;
+}
 
 export function markRefunded(orderId) {
   return getDb().prepare("UPDATE orders SET payment_status = 'refunded' WHERE id = ?").run(orderId).changes;
