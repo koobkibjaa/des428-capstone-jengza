@@ -34,7 +34,7 @@ async function createIntentWithRetry(intent, idempotencyKey, reqId) {
   let lastError;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
-      return await postIntent(intent, idempotencyKey);
+      return await postIntent(intent, idempotencyKey, reqId);
     } catch (err) {
       lastError = err;
       logger.warn({ requestId: reqId, attempt, key: idempotencyKey, err: err.message }, "payment intent call failed");
