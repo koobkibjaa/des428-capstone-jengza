@@ -11,6 +11,7 @@ import * as booking from "#lib/modules/booking/service.js";
 import { createPaymentIntent } from "#lib/modules/payments/client.js";
 import { AppError } from "#lib/errors.js";
 import { logger } from "#lib/logger.js";
+import { requestId } from "#lib/http/requestId.js";
 
 
 const placeSchema = z.object({
@@ -45,7 +46,8 @@ export const POST = handle(async (req) => {
     try {
       body.payment_intent = await createPaymentIntent(
         { order_id: order.id, customer_id: order.customer_id, provider_id: order.provider_id, amount_cents: order.total_cents },
-        `order-${order.id}`
+        `order-${order.id}`,
+        requestId(req)
       );
     } catch (err) {
       // Compensation: a booking that can never be paid is cancelled, which frees its time slot.
