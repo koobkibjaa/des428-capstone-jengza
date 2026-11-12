@@ -286,6 +286,7 @@ export function cancelBooking(orderId, customerId) {
     insertEvent("booking.cancelled", "order", orderId, {
       order_id: orderId, customer_id: customerId, provider_id: order.provider_id,
       total_cents: order.total_cents, refunded,
+      payment_method: order.payment_method,
     });
 
 
@@ -365,6 +366,7 @@ export function recordPaymentFailed(eventId, payload) {
     insertEvent("booking.cancelled", "order", payload.order_id, {
       order_id: payload.order_id, customer_id: order.customer_id, provider_id: order.provider_id,
       total_cents: order.total_cents, refunded: false,
+      payment_method: order.payment_method,
     });
     return { applied: true };
   });

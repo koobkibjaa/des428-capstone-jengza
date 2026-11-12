@@ -296,11 +296,17 @@ def _settle_completed(conn, p):
 
 
 def _settle_cancelled(conn, p):
-    # An unpaid intent can no longer be paid; a paid one is refunded.
-    conn.execute(
-        "UPDATE payment_intents SET status = 'cancelled' WHERE order_id = %s AND status = 'requires_payment'",
-        (p["order_id"],),
-    )
+    # Cancel the intent. If it does not exist yet (a slow create call is still in flight), write a
+    # cancelled "tombstone" in its place: order_id is UNIQUE, so the late create_intent finds this
+    # row and never stores a live intent. The unique index also orders the two writers if they race.
+    if p.get("payment_method", "gateway") == "gateway":
+        conn.execute(
+            """INSERT INTO payment_intents (order_id, customer_id, provider_id, amount_cents, gateway_ref, status)
+               VALUES (%s, %s, %s, %s, %s, 'cancelled')
+               ON CONFLICT (order_id) DO UPDATE SET status = 'cancelled'
+               WHERE payment_intents.status = 'requires_payment'""",
+            (p["order_id"], p["customer_id"], p["provider_id"], p["total_cents"], f"VOID-{uuid.uuid4()}"),
+        )
     if p.get("refunded"):
         conn.execute(
             """INSERT INTO transactions (order_id, customer_id, provider_id, kind, amount_cents, method, status)
