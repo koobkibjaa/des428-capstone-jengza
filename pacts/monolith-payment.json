@@ -1,0 +1,184 @@
+{
+  "consumer": {
+    "name": "monolith"
+  },
+  "interactions": [
+    {
+      "description": "a request to open a payment intent",
+      "providerStates": [
+        {
+          "name": "no payment intent exists for order 8001"
+        }
+      ],
+      "request": {
+        "body": {
+          "amount_cents": 50000,
+          "customer_id": 1,
+          "order_id": 8001,
+          "provider_id": 2
+        },
+        "headers": {
+          "Authorization": "Bearer test-machine-token",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "booking-8001",
+          "X-Request-Id": "req-1"
+        },
+        "matchingRules": {
+          "body": {},
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "X-Request-Id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "method": "POST",
+        "path": "/internal/payment-intents"
+      },
+      "response": {
+        "body": {
+          "amount_cents": 50000,
+          "gateway_ref": "SIM-PI-0000",
+          "id": 1,
+          "order_id": 8001,
+          "replayed": false,
+          "status": "requires_payment"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "matchingRules": {
+          "body": {
+            "$.gateway_ref": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {},
+          "status": {}
+        },
+        "status": 201
+      }
+    },
+    {
+      "description": "a retry of the same request",
+      "providerStates": [
+        {
+          "name": "a payment intent already exists for Idempotency-Key booking-8001"
+        }
+      ],
+      "request": {
+        "body": {
+          "amount_cents": 50000,
+          "customer_id": 1,
+          "order_id": 8001,
+          "provider_id": 2
+        },
+        "headers": {
+          "Authorization": "Bearer test-machine-token",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "booking-8001",
+          "X-Request-Id": "req-1"
+        },
+        "matchingRules": {
+          "body": {},
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "X-Request-Id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "method": "POST",
+        "path": "/internal/payment-intents"
+      },
+      "response": {
+        "body": {
+          "amount_cents": 50000,
+          "gateway_ref": "SIM-PI-0000",
+          "id": 1,
+          "order_id": 8001,
+          "replayed": true,
+          "status": "requires_payment"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "matchingRules": {
+          "body": {
+            "$.gateway_ref": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {},
+          "status": {}
+        },
+        "status": 201
+      }
+    }
+  ],
+  "metadata": {
+    "pact-js": {
+      "version": "13.2.0"
+    },
+    "pactRust": {
+      "ffi": "0.4.22",
+      "models": "1.2.3"
+    },
+    "pactSpecification": {
+      "version": "3.0.0"
+    }
+  },
+  "provider": {
+    "name": "payment"
+  }
+}

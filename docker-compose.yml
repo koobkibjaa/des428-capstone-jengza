@@ -200,3 +200,12 @@ services:
       context: ./monolith
       target: test
     command: ["npm", "test"]
+
+  contract:
+    profiles: ["test"]
+    build:
+      context: ./monolith
+      target: test
+    command: ["node", "--test", "contract/payment.pact.test.js", "contract/notification.pact.test.js"]
+    volumes:
+      - ./pacts:/app/pacts
