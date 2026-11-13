@@ -10,6 +10,7 @@ import amqp from "amqplib";
 import { config } from "../config.js";
 import { logger } from "../logger.js";
 import * as booking from "../modules/booking/service.js";
+import { traceEvent } from "../telemetry.js";
 
 export const EXCHANGE = "edemand.events";
 const QUEUE = "monolith.events";
@@ -57,7 +58,7 @@ async function run() {
       return;
     }
     try {
-      const applied = applyEvent(event);
+      const applied = traceEvent(msg, event, () => applyEvent(event));
       logger.info({ eventId: event.event_id, type: event.type }, applied ? "event applied" : "duplicate event skipped");
       channel.ack(msg);
     } catch (err) {

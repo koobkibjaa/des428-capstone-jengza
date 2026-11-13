@@ -5,8 +5,13 @@
   "type": "module",
   "scripts": { "start": "node index.js" },
   "dependencies": {
+     "@opentelemetry/api": "1.9.0",
+    "@opentelemetry/exporter-trace-otlp-http": "0.53.0",
+    "@opentelemetry/instrumentation-http": "0.53.0",
+    "@opentelemetry/sdk-node": "0.53.0",
     "express": "4.21.2",
     "jose": "5.9.6",
-    "pg": "8.13.1"
+    "pg": "8.13.1",
+    "prom-client": "15.1.3"
   }
 }

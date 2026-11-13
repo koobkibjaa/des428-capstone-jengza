@@ -2,6 +2,6 @@ FROM node:20-alpine
 WORKDIR /app
 COPY package.json ./
 RUN npm install --omit=dev
-COPY index.js ./
+COPY index.js otel.cjs ./
 EXPOSE 4001
-CMD ["node", "index.js"]
+CMD ["node", "--require", "./otel.cjs", "index.js"]

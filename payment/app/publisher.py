@@ -31,9 +31,10 @@ def _publish_pass(channel):
                     "payload": json.loads(row["payload_json"]),
                 }),
                 properties=pika.BasicProperties(
-                    delivery_mode=2,  # persistent: survives a broker restart
+                    delivery_mode=2,
                     message_id=row["event_id"],
                     content_type="application/json",
+                    headers=json.loads(row["trace_context"]) if row["trace_context"] else None,
                 ),
             )  # with confirm_delivery(), this raises if the broker does not accept the message
         if rows:

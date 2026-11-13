@@ -2,6 +2,8 @@ import express from "express";
 import pg from "pg";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { randomUUID } from "node:crypto";
+import client from "prom-client";
+import { trace } from "@opentelemetry/api";
 
 const app = express();
 const PORT = process.env.PORT || 4001;
@@ -49,6 +51,38 @@ app.use((req, res, next) => {
   res.set("X-Request-Id", req.requestId);
   next();
 });
+client.collectDefaultMetrics();
+const requestsTotal = new client.Counter({
+  name: "http_requests_total", help: "HTTP requests handled",
+  labelNames: ["service", "method", "route", "status"],
+});
+const requestSeconds = new client.Histogram({
+  name: "http_request_duration_seconds", help: "HTTP request time in seconds",
+  labelNames: ["service", "method", "route"], buckets: [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],
+});
+app.use((req, res, next) => {
+  if (req.path === "/health" || req.path === "/metrics") return next();
+  const started = process.hrtime.bigint();
+  const span = trace.getActiveSpan();
+  span?.setAttribute("request.id", req.requestId);
+  const traceId = span?.spanContext().traceId;
+  res.on("finish", () => {
+    const seconds = Number(process.hrtime.bigint() - started) / 1e9;
+    const route = req.route ? (req.baseUrl || "") + req.route.path : "unmatched";
+    requestsTotal.inc({ service: "notification-svc", method: req.method, route, status: String(res.statusCode) });
+    requestSeconds.observe({ service: "notification-svc", method: req.method, route }, seconds);
+    console.log(JSON.stringify({
+      msg: "request", service: "notification-svc", requestId: req.requestId, traceId,
+      method: req.method, route, status: res.statusCode, ms: Math.round(seconds * 1000),
+    }));
+  });
+  next();
+});
+app.get("/metrics", async (req, res) => {
+  res.set("Content-Type", client.register.contentType);
+  res.end(await client.register.metrics());
+});
+
 // Same error shape as the monolith: { error, requestId }
 function sendError(req, res, status, message) {
   res.status(status).json({ error: message, requestId: req.requestId });

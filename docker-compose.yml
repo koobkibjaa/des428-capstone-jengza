@@ -1,5 +1,34 @@
 name: edemand
 services:
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    expose:
+      - "4318"
+    ports:
+      - "16686:16686"
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3001:3000"
+    depends_on:
+      - prometheus
+
   gateway:
     image: nginx:1.27-alpine
     ports:
@@ -19,6 +48,7 @@ services:
       timeout: 3s
       retries: 3
 
+ 
   monolith:
     build:
       context: ./monolith
@@ -33,6 +63,8 @@ services:
       KC_WEB_CLIENT_SECRET: ${KC_WEB_CLIENT_SECRET:?set KC_WEB_CLIENT_SECRET in .env}
       KC_MONOLITH_CLIENT_SECRET: ${KC_MONOLITH_CLIENT_SECRET:?set KC_MONOLITH_CLIENT_SECRET in .env}
       RABBITMQ_URL: amqp://edemand:${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}@rabbitmq:5672/
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_SERVICE_NAME: monolith
     depends_on:
       keycloak:
         condition: service_healthy
@@ -54,6 +86,8 @@ services:
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:?set WEBHOOK_SECRET in .env}
       RABBITMQ_URL: amqp://edemand:${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}@rabbitmq:5672/
       OIDC_ISSUER: http://keycloak:8080/realms/edemand
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_SERVICE_NAME: payment
     depends_on:
       payment-db:
         condition: service_healthy
@@ -66,6 +100,7 @@ services:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: ${PAY_DB_PASSWORD:?set PAY_DB_PASSWORD in .env}
       POSTGRES_DB: payments
+      OTEL_SERVICE_NAME: payment
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U app -d payments"]
       interval: 3s
@@ -81,6 +116,8 @@ services:
     environment:
       DATABASE_URL: postgres://notification:${NOTIFICATION_DB_PASSWORD:?set NOTIFICATION_DB_PASSWORD in .env}@notification-db:5432/notifications
       OIDC_ISSUER: http://keycloak:8080/realms/edemand
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_SERVICE_NAME: notification
     depends_on:
       notification-db:
         condition: service_healthy
@@ -98,6 +135,7 @@ services:
       POSTGRES_DB: notifications
       POSTGRES_USER: notification
       POSTGRES_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?set NOTIFICATION_DB_PASSWORD in .env}
+      OTEL_SERVICE_NAME: notification
     expose:
       - "5432"
     healthcheck:
@@ -120,6 +158,7 @@ services:
       KC_HEALTH_ENABLED: "true"
       KC_WEB_CLIENT_SECRET: ${KC_WEB_CLIENT_SECRET:?set KC_WEB_CLIENT_SECRET in .env}
       KC_MONOLITH_CLIENT_SECRET: ${KC_MONOLITH_CLIENT_SECRET:?set KC_MONOLITH_CLIENT_SECRET in .env}
+      OTEL_SERVICE_NAME: monolith
     volumes:
       - ./keycloak/edemand-realm.json:/opt/keycloak/data/import/edemand-realm.json:ro
     ports:
@@ -139,6 +178,7 @@ services:
     environment:
       RABBITMQ_DEFAULT_USER: edemand
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
+      OTEL_SERVICE_NAME: monolith
     expose:
       - "5672"
     ports:
