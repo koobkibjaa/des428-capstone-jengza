@@ -32,14 +32,14 @@ async function postIntent(intent, idempotencyKey, reqId) {
 // reply was lost on the way back is not saved twice by payment-svc.
 async function createIntentWithRetry(intent, idempotencyKey, reqId) {
   let lastError;
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
     try {
       return await postIntent(intent, idempotencyKey, reqId);
     } catch (err) {
       lastError = err;
       logger.warn({ requestId: reqId, attempt, key: idempotencyKey, err: err.message }, "payment intent call failed");
-      if (err.retryable === false || attempt === 3) break;
-      const backoff = 500 * 2 ** (attempt - 1);
+      if (err.retryable === false || attempt === 5) break;
+      const backoff = 1000 * 2 ** (attempt - 1);
       await sleep(Math.random() * backoff);
     }
   }

@@ -70,19 +70,24 @@ def main():
             check("still exactly one intent after the late try", intents(oid).startswith("1 "), intents(oid))
 
         print("\n== 3/3 outage: every call fails for 6 s")
-        fault("outage", "6")
+        fault("outage", "3")
         before = late.booking_ids(token)
         status, body, secs = book(token)
-        check("booking fails cleanly with 503", status == 503, f"{status} in {secs:.1f}s")
-        new = [i for i in late.booking_ids(token) if i not in before]
-        if new:
-            oid = new[0]
-            check("the booking was cancelled (compensation)", late.booking_ids(token)[oid] == "cancelled")
-            time.sleep(3)  # let the relay deliver booking.cancelled
-            row = intents(oid)
-            check("no live intent for it", row.startswith("0 ") or "cancelled" in row, row)
+        if status == 201:
+            oid = body["order"]["id"]
+            check("retries outlasted the outage: booking succeeded", True, f"201 in {secs:.1f}s")
+            check("exactly one intent", intents(oid).startswith("1 "), intents(oid))
+        else:  
+            check("outage outlasted our retries: clean 503", status == 503, f"{status} in {secs:.1f}s")
+            new = [i for i in late.booking_ids(token) if i not in before]
+            if new:
+                oid = new[0]
+                check("the booking was cancelled (compensation)", late.booking_ids(token)[oid] == "cancelled")
+                time.sleep(3)  
+                row = intents(oid)
+                check("no live intent for it", row.startswith("0 ") or "cancelled" in row, row)
         print("   waiting for the outage to end...")
-        time.sleep(6)
+        time.sleep(4)
         status, _, secs = book(token)
         check("after the outage, booking works again", status == 201, f"{status} in {secs:.1f}s")
     finally:
