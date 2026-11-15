@@ -82,7 +82,7 @@ function openIntentOnce(order, customerId, reqId) {
 
     { order_id: order.id, customer_id: order.customer_id, provider_id: order.provider_id, amount_cents: order.total_cents },
 
-    `order-${order.id}`,
+   `order-${order.id}-${order.created_at}`,
 
     reqId
 

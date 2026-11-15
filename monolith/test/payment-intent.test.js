@@ -44,7 +44,7 @@ test("gateway booking opens a payment intent in payment-svc", async (t) => {
     const res = await place();
     assert.equal(res.status, 201, "the same slot is free again after the compensation");
     assert.equal(asked.length, 1);
-    assert.equal(asked[0].key, `order-${res.body.order.id}`);
+    assert.equal(asked[0].key, `order-${res.body.order.id}-${res.body.order.created_at}`);
     assert.equal(asked[0].intent.amount_cents, res.body.order.total_cents);
   });
 });
