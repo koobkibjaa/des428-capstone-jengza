@@ -307,11 +307,15 @@ def _settle_cancelled(conn, p):
                WHERE payment_intents.status = 'requires_payment'""",
             (p["order_id"], p["customer_id"], p["provider_id"], p["total_cents"], f"VOID-{uuid.uuid4()}"),
         )
-    if p.get("refunded"):
+    paid = conn.execute(
+        "SELECT 1 FROM payment_intents WHERE order_id = %s AND status = 'succeeded'", (p["order_id"],)
+    ).fetchone()
+    if p.get("refunded") or paid:
         conn.execute(
             """INSERT INTO transactions (order_id, customer_id, provider_id, kind, amount_cents, method, status)
-               VALUES (%s, %s, %s, 'refund', %s, 'gateway', 'refunded')""",
-            (p["order_id"], p["customer_id"], p["provider_id"], p["total_cents"]),
+               SELECT %s, %s, %s, 'refund', %s, 'gateway', 'refunded'
+               WHERE NOT EXISTS (SELECT 1 FROM transactions WHERE order_id = %s AND kind = 'refund')""",
+            (p["order_id"], p["customer_id"], p["provider_id"], p["total_cents"], p["order_id"]),
         )
 
 
