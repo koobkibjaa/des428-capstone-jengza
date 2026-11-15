@@ -59,7 +59,7 @@ def main():
             check("the retry got the stored reply (same key)", body["payment_intent"].get("replayed") is True)
             check("exactly one intent", intents(oid).startswith("1 "), intents(oid))
 
-        print("\n== 2/3 slow reply: the first try answers after 5 s, past the 2 s timeout")
+        print("\n== 2/3 slow reply: the first try answers after 5 s, past the 1 s timeout")
         fault("slow", "1")
         status, body, secs = book(token)
         check("booking succeeds on the retry", status == 201, f"{status} in {secs:.1f}s")

@@ -63,7 +63,7 @@ async function postEvent(event) {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${await getMachineToken()}` },
     body: JSON.stringify(event),
-    signal: AbortSignal.timeout(3000), // give up after 3 seconds; the relay retries next pass
+    signal: AbortSignal.timeout(1000), 
   });
   if (!res.ok) throw new Error(`payment-svc answered ${res.status}`);
 }
@@ -89,7 +89,7 @@ export async function fetchWallet(token) {
     const res = await fetch(`${PAYMENT_SVC_URL}/api/provider/wallet`, {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
-      signal: AbortSignal.timeout(3000), // give up after 3 seconds
+      signal: AbortSignal.timeout(1000), 
     });
     if (!res.ok) return null;
     return await res.json();

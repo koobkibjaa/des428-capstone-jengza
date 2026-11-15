@@ -1,5 +1,5 @@
 ## Boot
-    cp .env.example .env            # Windows: copy .env.example .env
+    cp .env.example .env            
     docker compose up -d --build --wait
 
 
