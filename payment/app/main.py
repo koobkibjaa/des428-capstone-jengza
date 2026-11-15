@@ -19,14 +19,13 @@ from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from . import config, db, faults, publisher
 from .errors import ApiError
-from . import config, db, faults, publisher, telemetry   # add telemetry
+from . import config, db, faults, publisher, telemetry
 
 from .auth import get_auth
 
 
-          # add this line right after
+          
 def require_role(request: Request, role: str) -> int:
     # Same rule as the monolith's getAuth(req, role): right role, else 403. Returns the user id.
     auth = get_auth(request)

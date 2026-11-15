@@ -52,7 +52,7 @@ def http(method, path, body=None, token=None):
 
 
 def compose(*args):
-    out = subprocess.run(["docker", "compose", *args], capture_output=True, text=True)
+    out = subprocess.run(["docker", "compose", *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if out.returncode != 0:
         raise SystemExit(f"docker compose {' '.join(args)} failed:\n{out.stderr}")
     return out.stdout.strip()
