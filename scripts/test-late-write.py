@@ -31,7 +31,7 @@ ADDRESS_ID = 1       # nong's address
 SERVICE_ID = 2       # a service that provider offers (the unit test uses 2)
 
 SLOW_CALLS = 5       # must be >= the number of attempts the monolith makes
-SLOW_SECONDS = 40    # must be longer than the monolith gives up (all attempts + waits)
+SLOW_SECONDS = 20    # must be longer than the monolith gives up (all attempts + waits)
 
 
 def http(method, path, body=None, token=None):

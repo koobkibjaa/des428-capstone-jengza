@@ -18,7 +18,7 @@ async function postIntent(intent, idempotencyKey, reqId) {
       Authorization: `Bearer ${await getMachineToken()}`,
     },
     body: JSON.stringify(intent),
-    signal: AbortSignal.timeout(2000),
+    signal: AbortSignal.timeout(1000),
   });
   const body = await res.json().catch(() => ({}));
   if (res.ok) return body;
@@ -27,9 +27,7 @@ async function postIntent(intent, idempotencyKey, reqId) {
   throw err;
 }
 
-// Up to 3 tries. Between tries wait 200 ms, then 400 ms, each plus a random extra (jitter) so many
-// callers do not retry at the same instant. Every try sends the SAME Idempotency-Key, so a try whose
-// reply was lost on the way back is not saved twice by payment-svc.
+
 async function createIntentWithRetry(intent, idempotencyKey, reqId) {
   let lastError;
   for (let attempt = 1; attempt <= 5; attempt += 1) {
@@ -39,7 +37,7 @@ async function createIntentWithRetry(intent, idempotencyKey, reqId) {
       lastError = err;
       logger.warn({ requestId: reqId, attempt, key: idempotencyKey, err: err.message }, "payment intent call failed");
       if (err.retryable === false || attempt === 5) break;
-      const backoff = 1000 * 2 ** (attempt - 1);
+      const backoff = 500 * 2 ** (attempt - 1);
       await sleep(Math.random() * backoff);
     }
   }
