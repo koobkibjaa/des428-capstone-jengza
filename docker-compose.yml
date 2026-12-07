@@ -1,11 +1,75 @@
 name: edemand
 services:
-  edemand:
-    build:
-      context: .
-      target: runtime
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    expose:
+      - "4318"
     ports:
-      - "3000:3000"
+      - "16686:16686"
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3001:3000"
+    depends_on:
+      - prometheus
+
+  gateway:
+    image: nginx:1.27-alpine
+    ports:
+      - "3000:80"
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      monolith:
+        condition: service_healthy
+      notification-svc:
+        condition: service_healthy
+      payment:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/gateway/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+ 
+  monolith:
+    build:
+      context: ./monolith
+      target: runtime
+    expose:
+      - "3000"
+    environment:
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:?set WEBHOOK_SECRET in .env}
+      NOTIFICATION_SVC_URL: http://notification-svc:4001
+      PAYMENT_SVC_URL: http://payment:8000
+      OIDC_ISSUER: http://keycloak:8080/realms/edemand
+      KC_WEB_CLIENT_SECRET: ${KC_WEB_CLIENT_SECRET:?set KC_WEB_CLIENT_SECRET in .env}
+      KC_MONOLITH_CLIENT_SECRET: ${KC_MONOLITH_CLIENT_SECRET:?set KC_MONOLITH_CLIENT_SECRET in .env}
+      RABBITMQ_URL: amqp://edemand:${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}@rabbitmq:5672/
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_SERVICE_NAME: monolith
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/api/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
       interval: 10s
@@ -13,12 +77,135 @@ services:
       start_period: 10s
       retries: 3
 
+  payment:
+    build: ./payment
+    expose:
+      - "8000"
+    environment:
+      DATABASE_URL: postgresql://app:${PAY_DB_PASSWORD:?set PAY_DB_PASSWORD in .env}@payment-db:5432/payments
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:?set WEBHOOK_SECRET in .env}
+      RABBITMQ_URL: amqp://edemand:${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}@rabbitmq:5672/
+      OIDC_ISSUER: http://keycloak:8080/realms/edemand
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_SERVICE_NAME: payment
+    depends_on:
+      payment-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+  
+  payment-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${PAY_DB_PASSWORD:?set PAY_DB_PASSWORD in .env}
+      POSTGRES_DB: payments
+      OTEL_SERVICE_NAME: payment
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d payments"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  #==============================================================
+  # Notification service from koobkib
+  notification-svc:
+    build: ./notification
+    expose:
+      - "4001"
+    environment:
+      DATABASE_URL: postgres://notification:${NOTIFICATION_DB_PASSWORD:?set NOTIFICATION_DB_PASSWORD in .env}@notification-db:5432/notifications
+      OIDC_ISSUER: http://keycloak:8080/realms/edemand
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_SERVICE_NAME: notification
+    depends_on:
+      notification-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4001/health"]
+      interval: 10s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+  #=============================================================
+  #notification service database from koobkib
+  notification-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: notifications
+      POSTGRES_USER: notification
+      POSTGRES_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?set NOTIFICATION_DB_PASSWORD in .env}
+      OTEL_SERVICE_NAME: notification
+    expose:
+      - "5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U notification -d notifications"]
+      interval: 5s
+      timeout: 3s
+      start_period: 10s
+      retries: 5
+  #=============================================================
+  # Keycloak: the identity provider (Area B). It issues the tokens that every service checks.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.7
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?set KC_ADMIN_PASSWORD in .env}
+      KC_HOSTNAME: http://keycloak:8080
+      KC_HOSTNAME_ADMIN: http://localhost:8081
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_WEB_CLIENT_SECRET: ${KC_WEB_CLIENT_SECRET:?set KC_WEB_CLIENT_SECRET in .env}
+      KC_MONOLITH_CLIENT_SECRET: ${KC_MONOLITH_CLIENT_SECRET:?set KC_MONOLITH_CLIENT_SECRET in .env}
+      OTEL_SERVICE_NAME: monolith
+    volumes:
+      - ./keycloak/edemand-realm.json:/opt/keycloak/data/import/edemand-realm.json:ro
+    ports:
+      - "8081:8080"
+    healthcheck:
+      test: ["CMD", "bash", "-c", 'exec 3<>/dev/tcp/127.0.0.1/9000 && printf "GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3 && grep -q "200 OK" <&3']
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 10
+
+  #=============================================================
+  # RabbitMQ: the message broker (Area C). Services publish domain events to the topic exchange
+  # "edemand.events" and each service reads its own durable queue. Ported from the areaC branch.
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: edemand
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
+      OTEL_SERVICE_NAME: monolith
+    expose:
+      - "5672"
+    ports:
+      - "15672:15672" # management UI: http://localhost:15672
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 6
+
+
   # docker compose run --rm test
   # Boots its own in-memory database (see test-helpers/boot.js), so it does not need `edemand`
   # running — no depends_on.
   test:
     profiles: ["test"]
     build:
-      context: .
+      context: ./monolith
       target: test
     command: ["npm", "test"]
+
+  contract:
+    profiles: ["test"]
+    build:
+      context: ./monolith
+      target: test
+    command: ["node", "--test", "contract/payment.pact.test.js", "contract/notification.pact.test.js"]
+    volumes:
+      - ./pacts:/app/pacts

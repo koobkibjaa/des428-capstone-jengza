@@ -1,0 +1,29 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the example environment (dummy secrets, CI only)
+        run: |
+          cp .env.example .env
+          mkdir -p pacts
+
+      - name: Monolith tests
+        run: docker compose run --rm --build test
+
+      - name: Pact contract tests
+        run: docker compose run --rm --build contract
+
+      - name: Keep the generated contracts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pacts
+          path: pacts/

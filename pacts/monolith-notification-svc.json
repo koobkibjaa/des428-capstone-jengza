@@ -1,0 +1,130 @@
+{
+  "consumer": {
+    "name": "monolith"
+  },
+  "interactions": [
+    {
+      "description": "a request to save a notification",
+      "providerStates": [
+        {
+          "name": "no notification exists for Idempotency-Key event-1-0"
+        }
+      ],
+      "request": {
+        "body": {
+          "body": "Your booking 8001 is confirmed.",
+          "order_id": 8001,
+          "recipient_id": 1,
+          "recipient_role": "customer",
+          "title": "Booking confirmed",
+          "type": "booking.status_changed"
+        },
+        "headers": {
+          "Authorization": "Bearer test-machine-token",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "event-1-0"
+        },
+        "matchingRules": {
+          "body": {},
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "method": "POST",
+        "path": "/internal/notifications"
+      },
+      "response": {
+        "body": {
+          "id": 1
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "matchingRules": {
+          "body": {
+            "$.id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            }
+          },
+          "header": {},
+          "status": {}
+        },
+        "status": 201
+      }
+    },
+    {
+      "description": "a retry of the same notification",
+      "providerStates": [
+        {
+          "name": "a notification already exists for Idempotency-Key event-1-0"
+        }
+      ],
+      "request": {
+        "body": {
+          "body": "Your booking 8001 is confirmed.",
+          "order_id": 8001,
+          "recipient_id": 1,
+          "recipient_role": "customer",
+          "title": "Booking confirmed",
+          "type": "booking.status_changed"
+        },
+        "headers": {
+          "Authorization": "Bearer test-machine-token",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "event-1-0"
+        },
+        "matchingRules": {
+          "body": {},
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "method": "POST",
+        "path": "/internal/notifications"
+      },
+      "response": {
+        "body": {
+          "duplicate": true
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "status": 200
+      }
+    }
+  ],
+  "metadata": {
+    "pact-js": {
+      "version": "13.2.0"
+    },
+    "pactRust": {
+      "ffi": "0.4.22",
+      "models": "1.2.3"
+    },
+    "pactSpecification": {
+      "version": "3.0.0"
+    }
+  },
+  "provider": {
+    "name": "notification-svc"
+  }
+}
