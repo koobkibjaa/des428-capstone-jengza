@@ -88,7 +88,7 @@ def main():
         started = time.time()
         status, body = http("POST", "/api/bookings", {
             "provider_id": PROVIDER_ID, "address_id": ADDRESS_ID,
-            "service_date": weekday_ahead(4), "starting_time": "13:00",
+            "service_date": weekday_ahead(10), "starting_time": "13:00",
             "items": [{"service_id": SERVICE_ID, "quantity": 1}], "payment_method": "gateway",
         }, token)
         print(f"   answer: {status} after {time.time() - started:.1f} s (expected 503)")
